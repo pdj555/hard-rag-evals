@@ -54,3 +54,7 @@ def dataset_version(cases: list[dict]) -> str:
 # the computed value: when they differ, a fixture changed and the numbers in
 # README.md and docs/ may be stale.
 EXPECTED_DATASET_VERSION = "343cfc03b4b0607a16bd8082e28980b06f76952370a208084c1bbfcf820a48a6"
+
+# The same check for the hard split, which has its own dataset version so that
+# adding it changed nothing about the core 42 cases or results on them.
+EXPECTED_HARD_DATASET_VERSION = "fd70656c59afc23f4e5cba589576a8bcbb04b14b3eb13a6c5023b651abd0eaa9"

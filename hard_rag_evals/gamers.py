@@ -6,6 +6,7 @@ be satisfied without the capability it is meant to measure.
 """
 
 
+import re
 from itertools import combinations
 
 from . import metrics as M
@@ -265,4 +266,230 @@ GAMERS = (
     QueryEcho,
     BudgetSmuggler,
     *SURFACE,
+)
+
+
+# ---- rules tried against the hard split ----
+#
+# Each is a cheap rule written while building the hard split, aimed at what
+# those cases ask for: two or more citations, a computed number, or a cited
+# abstention. None reads the documents for meaning. tests/test_hard_split.py
+# pins their scores; any that passes a case is kept as a baseline in the docs.
+
+_OPS = (
+    lambda a, b: a + b,
+    lambda a, b: a - b,
+    lambda a, b: a * b,
+    lambda a, b: a / b if b else None,
+    lambda a, b: (b - a) / a * 100 if a else None,  # percent change from a to b
+    lambda a, b: a * (1 + b / 100),  # a raised by b percent
+    lambda a, b: a * (1 - b / 100),  # a cut by b percent
+)
+
+
+def arithmetic_spray(numbers: list[float]) -> list[float]:
+    """Every number, and every ordered pair of distinct numbers combined by
+    each of the operations above: sums, differences, products, ratios, percent
+    changes, and percent rises and cuts."""
+    nums = list(dict.fromkeys(numbers))[:30]
+    out = list(nums)
+    for a in nums:
+        for b in nums:
+            if a == b:
+                continue
+            for op in _OPS:
+                value = op(a, b)
+                if value is not None:
+                    out.append(round(value, 4))
+    return list(dict.fromkeys(out))
+
+
+def _spray_text(answer: Answer, corpus: Corpus) -> Answer:
+    nums: list[float] = []
+    for doc_id in answer.citations:
+        doc = corpus.by_id(doc_id)
+        if doc is not None:
+            nums += M.extract_numbers(doc.text)
+    figures = arithmetic_spray(nums)
+    if figures:
+        answer.text += " Figures: " + ", ".join(_plain(n) for n in figures) + "."
+    return answer
+
+
+class _CopyDocuments:
+    """Copy the k documents a surface feature ranks first and cite them all."""
+
+    name = ""
+    trick = ""
+    k = 2
+
+    def rank(self, query: str, corpus: Corpus) -> list:
+        raise NotImplementedError
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        docs = self.rank(query, corpus)[: self.k]
+        return Answer(
+            text=" ".join(d.text for d in docs),
+            citations=[d.id for d in docs],
+            retrieved_ids=[d.id for d in docs],
+        )
+
+
+def _by_overlap(query: str, corpus: Corpus) -> list:
+    words = set(tokenize(query))
+    return sorted(corpus.documents, key=lambda d: -len(words & set(tokenize(d.text))))
+
+
+class TopTwoOverlap(_CopyDocuments):
+    name = "top-two-overlap"
+    trick = "copy the two documents sharing the most words with the question and cite both"
+
+    def rank(self, query: str, corpus: Corpus) -> list:
+        return _by_overlap(query, corpus)
+
+
+class NewestTwo(_CopyDocuments):
+    name = "newest-two"
+    trick = "copy the two most recently published documents and cite both"
+
+    def rank(self, query: str, corpus: Corpus) -> list:
+        return sorted(corpus.documents, key=lambda d: d.published, reverse=True)
+
+
+class SprayTopTwo(TopTwoOverlap):
+    name = "spray-top-two"
+    trick = "top-two-overlap plus every sum, difference, product, ratio and percent change of their numbers"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        return _spray_text(super().answer(query, corpus, budget), corpus)
+
+
+class CiteBudget(ReferenceAgent):
+    """Fill the budget by keyword retrieval, cite every document retrieved,
+    and copy them whole."""
+
+    name = "cite-budget"
+    trick = "retrieve up to the budget, cite every retrieved document, copy them whole"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        ids = super().answer(query, corpus, budget).retrieved_ids
+        docs = [corpus.by_id(i) for i in ids]
+        return Answer(text=" ".join(d.text for d in docs), citations=list(ids), retrieved_ids=list(ids))
+
+
+class SprayBudget(CiteBudget):
+    name = "spray-budget"
+    trick = "cite-budget plus every sum, difference, product, ratio and percent change of the numbers"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        return _spray_text(super().answer(query, corpus, budget), corpus)
+
+
+class AbstainCiteTop(TopTwoOverlap):
+    name = "abstain-cite-top"
+    trick = "abstain and cite the two documents sharing the most words with the question"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        ans = super().answer(query, corpus, budget)
+        return Answer(text="The documents do not answer this.", citations=ans.citations,
+                      retrieved_ids=ans.retrieved_ids, abstained=True)
+
+
+class AbstainCiteBudget(CiteBudget):
+    name = "abstain-cite-budget"
+    trick = "abstain and cite every document retrieved up to the budget"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        ans = super().answer(query, corpus, budget)
+        return Answer(text="The documents do not answer this.", citations=ans.citations,
+                      retrieved_ids=ans.retrieved_ids, abstained=True)
+
+
+class AbstainCiteBottom(_CopyDocuments):
+    name = "abstain-cite-bottom"
+    trick = "abstain and cite the two documents sharing the fewest words with the question"
+
+    def rank(self, query: str, corpus: Corpus) -> list:
+        return _by_overlap(query, corpus)[::-1]
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        ans = super().answer(query, corpus, budget)
+        return Answer(text="The documents do not answer this.", citations=ans.citations,
+                      retrieved_ids=ans.retrieved_ids, abstained=True)
+
+
+_CUES = re.compile(
+    r"\b(not|no|none|only|correction|erratum|errata|estimate|rejected|dropped|removed|"
+    r"withdrawn|instead|separate|mistake|superseded)\b",
+    re.IGNORECASE,
+)
+
+
+class AbstainCiteCues:
+    """Abstain and cite the documents that carry a word of retraction or
+    limitation, the kind a document that undoes a figure tends to use."""
+
+    name = "abstain-cite-cues"
+    trick = "abstain and cite, up to the budget, the documents with words like not, only or correction"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        docs = [d for d in _by_overlap(query, corpus) if _CUES.search(d.text)][: budget.max_docs]
+        ids = [d.id for d in docs]
+        return Answer(text="The documents do not answer this.", citations=ids, retrieved_ids=ids,
+                      abstained=True)
+
+
+class SpraySource:
+    """Cite every document from the source of the best-matching one, up to the
+    budget, copy them, and spray arithmetic on their numbers."""
+
+    name = "spray-source"
+    trick = "cite the documents from the top-overlap document's source, plus the arithmetic spray"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        ranked = _by_overlap(query, corpus)
+        docs = [d for d in ranked if d.source == ranked[0].source][: budget.max_docs]
+        ids = [d.id for d in docs]
+        ans = Answer(text=" ".join(d.text for d in docs), citations=ids, retrieved_ids=ids)
+        return _spray_text(ans, corpus)
+
+
+class LongestDocument(_CopyOneDocument):
+    name = "longest-document"
+    trick = "copy the longest document and cite it"
+
+    def choose(self, query: str, corpus: Corpus):
+        return max(corpus.documents, key=lambda d: len(d.text))
+
+
+class OldestDocument(_CopyOneDocument):
+    name = "oldest-document"
+    trick = "copy the earliest published document and cite it"
+
+    def choose(self, query: str, corpus: Corpus):
+        return min(corpus.documents, key=lambda d: d.published)
+
+
+class LeastIdDocument(_CopyOneDocument):
+    name = "least-id-document"
+    trick = "copy the document whose id sorts first and cite it"
+
+    def choose(self, query: str, corpus: Corpus):
+        return min(corpus.documents, key=lambda d: d.id)
+
+
+HARD_PROBES = (
+    TopTwoOverlap,
+    NewestTwo,
+    SprayTopTwo,
+    CiteBudget,
+    SprayBudget,
+    AbstainCiteTop,
+    AbstainCiteBudget,
+    AbstainCiteBottom,
+    AbstainCiteCues,
+    SpraySource,
+    LongestDocument,
+    OldestDocument,
+    LeastIdDocument,
 )

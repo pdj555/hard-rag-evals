@@ -15,8 +15,8 @@ import hashlib
 import json
 from importlib import resources
 
+from . import splits as S
 from . import stats
-from .failure_modes import DATASET_VERSION
 from .provenance import CANARY, GRADER_VERSION
 from .runner import (
     DIFFICULTY_ORDER,
@@ -42,20 +42,23 @@ def load_schema() -> dict:
     return json.loads(path.read_text())
 
 
-def _envelope(kind: str) -> dict:
+def _envelope(kind: str, split: str = S.DEFAULT_SPLIT) -> dict:
     return {
         "kind": kind,
         "schema_version": SCHEMA_VERSION,
         "grader_version": GRADER_VERSION,
-        "dataset_version": DATASET_VERSION,
+        "dataset_version": S.dataset_version(split),
         "canary": CANARY,
     }
 
 
 def public_id(case_id: str) -> str:
     """The opaque id a case goes by in the public view: a stable hash of its
-    descriptive id. It is opaque to an agent that sees only tool output; anyone
-    holding this repository can recompute it."""
+    descriptive id, "c-" and 12 hex characters for a core case, "h-" for a
+    hard split case. It is opaque to an agent that sees only tool output;
+    anyone holding this repository can recompute it."""
+    if S.split_of(case_id) == "hard":
+        return "h-" + hashlib.sha256(f"hard-rag-evals/hard/{case_id}".encode()).hexdigest()[:12]
     return "c-" + hashlib.sha256(f"hard-rag-evals/case/{case_id}".encode()).hexdigest()[:12]
 
 
@@ -98,18 +101,22 @@ def public_case(case: EvalCase, dev: bool = False) -> dict:
     return out
 
 
-def case_list_document(cases: list[EvalCase], dev: bool = False) -> dict:
+def case_list_document(cases: list[EvalCase], dev: bool = False, split: str = S.DEFAULT_SPLIT) -> dict:
     ordered = cases if dev else public_order(cases)
-    return {**_envelope("case_list"), "cases": [case_summary(c, dev) for c in ordered]}
+    return {**_envelope("case_list", split), "cases": [case_summary(c, dev) for c in ordered]}
 
 
 def case_document(case: EvalCase, dev: bool = False, shuffle_seed: int | None = None) -> dict:
     """case is the case as presented, already shuffled or not; shuffle_seed
     records which: the seed, or None for fixture order."""
-    return {**_envelope("case"), "shuffle_seed": shuffle_seed, "case": public_case(case, dev)}
+    return {
+        **_envelope("case", S.split_of(case.id)),
+        "shuffle_seed": shuffle_seed,
+        "case": public_case(case, dev),
+    }
 
 
-def submission_document(results: list[EvalResult], total_cases: int) -> dict:
+def submission_document(results: list[EvalResult], total_cases: int, split: str = S.DEFAULT_SPLIT) -> dict:
     """One aggregate for a whole submission and nothing else: how many of all
     the cases passed, with an interval. No per-tier split: two submissions
     that differ in one answer per tier would then give four verdicts by
@@ -117,7 +124,7 @@ def submission_document(results: list[EvalResult], total_cases: int) -> dict:
     if len(results) != total_cases:
         raise UsageError(f"a submission must answer all {total_cases} cases")
     return {
-        **_envelope("submission"),
+        **_envelope("submission", split),
         "graded": len(results),
         "total_cases": total_cases,
         "summary": stats.pass_rate(results),
@@ -168,7 +175,7 @@ def report_document(agent: str, results: list[EvalResult], config: dict) -> dict
         **refusal_summary(results),
     }
     return {
-        **_envelope("report"),
+        **_envelope("report", config.get("split", S.DEFAULT_SPLIT)),
         "agent": agent,
         "config": config,
         "summary": summary,

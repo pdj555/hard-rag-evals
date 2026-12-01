@@ -58,3 +58,27 @@ jobs:
           assert report["kind"] == "report" and summary["total"] == 42, summary
           print(f"valid: {summary['passed']}/{summary['total']} passed, grader {report['grader_version']}")
           PY
+      - name: Run the reference agent on the hard split and validate the report
+        working-directory: ${{ runner.temp }}
+        run: |
+          set +e
+          hard-rag-evals run --agent reference --split hard --json > hard.json
+          code=$?
+          set -e
+          # The reference agent passes none of the hard split, so the exit code is 1.
+          test "$code" -eq 1
+          hard-rag-evals schema > schema.json
+          python - <<'PY'
+          import json
+
+          import jsonschema
+
+          schema = json.load(open("schema.json"))
+          report = json.load(open("hard.json"))
+          jsonschema.Draft202012Validator(schema).validate(report)
+          summary = report["summary"]
+          assert report["config"]["split"] == "hard" and summary["total"] == 28, report["config"]
+          assert summary["passed"] == 0, summary
+          assert all(r["public_id"].startswith("h-") for r in report["results"])
+          print(f"valid: hard split {summary['passed']}/{summary['total']} passed, dataset {report['dataset_version'][:12]}")
+          PY

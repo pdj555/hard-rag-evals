@@ -13,6 +13,7 @@ from hard_rag_evals import cli, stats
 from hard_rag_evals import model_agent as MA
 from hard_rag_evals import report as R
 from hard_rag_evals.failure_modes import ALL_CASES
+from hard_rag_evals.hard_split import HARD_CASES
 from hard_rag_evals.runner import DEFAULT_SHUFFLE_SEED, grade, present
 
 ROOT = Path(__file__).parent.parent
@@ -24,7 +25,10 @@ PREREG = ROOT / "docs" / "prereg" / "model-run-1.json"
 VALIDATOR = jsonschema.Draft202012Validator(MR.load_schema())
 GOLD = json.loads((ROOT / "tests" / "gold_answers.json").read_text())
 GOLD.pop("_canary")
-BY_PUBLIC = {R.public_id(c.id): c for c in ALL_CASES}
+HARD_GOLD = json.loads((ROOT / "tests" / "gold_answers_hard.json").read_text())
+HARD_GOLD.pop("_canary")
+GOLD.update(HARD_GOLD)
+BY_PUBLIC = {R.public_id(c.id): c for c in ALL_CASES + HARD_CASES}
 HAIKU, SONNET, OPUS = "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"
 USAGE = {"input_tokens": 500, "output_tokens": 200}
 
@@ -71,7 +75,7 @@ class FakeClient:
 
     def create(self, **kwargs):
         self.requests.append(kwargs)
-        public_id = re.match(r"Case (c-[0-9a-f]{12}) ", kwargs["messages"][0]["content"]).group(1)
+        public_id = re.match(r"Case ([ch]-[0-9a-f]{12}) ", kwargs["messages"][0]["content"]).group(1)
         case_id = BY_PUBLIC[public_id].id
         key = (kwargs["model"], case_id)
         nth = self.seen.get(key, 0)
@@ -486,3 +490,4 @@ def test_the_workflow_starts_only_by_hand_on_a_hosted_runner_with_read_access():
     # The secret is not in the environment of the step that only prices.
     estimate_step = body.split("Price the run")[1].split("- name:")[0]
     assert "secrets." not in estimate_step
+

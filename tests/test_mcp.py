@@ -239,10 +239,11 @@ def test_only_a_submission_for_all_42_cases_is_graded():
         return schema, attempts, declared
 
     schema, attempts, declared = session(go)
-    assert set(schema["properties"]) == {"answers"}  # no way to declare a subset
+    # No way to declare a subset: split picks core or hard, never a set of cases.
+    assert set(schema["properties"]) == {"answers", "split"}
     for refused in attempts:
         assert refused.is_error and refused.structured_content is None
-        assert "must answer all 42 cases" in refused.content[0].text
+        assert "must answer all 42 cases of the core split" in refused.content[0].text
     assert declared.is_error and declared.structured_content is None
 
 
@@ -347,3 +348,46 @@ def test_mcp_subcommand_serves_the_public_server_over_stdio():
 def test_mcp_subcommand_dev_flag_is_what_adds_grade_answer():
     names, doc = stdio("--dev")
     assert "grade_answer" in names and "mode" in doc["cases"][0]
+
+
+# ---- the hard split ----
+
+HARD_GOLD = json.loads((Path(__file__).parent / "gold_answers_hard.json").read_text())
+HARD_GOLD.pop("_canary")
+
+
+def hard_answers():
+    return [{"case_id": R.public_id(cid), **g} for cid, g in HARD_GOLD.items()]
+
+
+def test_the_hard_split_is_listed_served_and_graded_on_its_own():
+    from hard_rag_evals import HARD_DATASET_VERSION
+
+    async def go(c):
+        listed = await c.call_tool("list_cases", {"split": "hard"})
+        one = await c.call_tool("get_case", {"case_id": listed.structured_content["cases"][0]["id"]})
+        mixed = await c.call_tool("grade_submission", {"answers": hard_answers()})  # core by default
+        hard = await c.call_tool("grade_submission", {"answers": hard_answers(), "split": "hard"})
+        again = await c.call_tool("grade_submission", {"answers": hard_answers(), "split": "hard"})
+        core = await c.call_tool("grade_submission", {"answers": gold_answers()})
+        unknown = await c.call_tool("list_cases", {"split": "harder"})
+        return listed, one, mixed, hard, again, core, unknown
+
+    listed, one, mixed, hard, again, core, unknown = session(go)
+    for doc in (listed.structured_content, one.structured_content, hard.structured_content):
+        VALIDATOR.validate(doc)
+        assert doc["dataset_version"] == HARD_DATASET_VERSION
+    ids = [c["id"] for c in listed.structured_content["cases"]]
+    assert len(ids) == 28 and all(i.startswith("h-") for i in ids)
+    assert leaks(json.dumps(listed.structured_content) + json.dumps(one.structured_content)) == []
+    assert "hard_" not in json.dumps(listed.structured_content)
+    # A hard answer is an unknown case in the core split, and refusing it
+    # leaves the core slot free.
+    assert mixed.is_error and "in the core split" in mixed.content[0].text
+    doc = hard.structured_content
+    assert (doc["graded"], doc["total_cases"], doc["summary"]["passed"]) == (28, 28, 28)
+    assert not set(all_keys(doc)) & PER_CASE_KEYS
+    # One submission per split: the second hard one is refused, the core one is not.
+    assert again.is_error and "already graded a submission" in again.content[0].text
+    assert not core.is_error and core.structured_content["dataset_version"] == DATASET_VERSION
+    assert unknown.is_error
