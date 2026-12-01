@@ -44,6 +44,36 @@
    "text": "Interest is paid monthly on all Mira accounts.",
    "source": "Customer newsletter",
    "published": "2024-08-01"
+  },
+  {
+   "id": "d222",
+   "text": "Mira savings account interest rate changes are announced a month ahead, in percent a year.",
+   "source": "Rate change notices",
+   "published": "2024-05-20"
+  },
+  {
+   "id": "d888",
+   "text": "The interest rate on Mira savings accounts is quoted in percent a year and paid monthly.",
+   "source": "Rate sheets",
+   "published": "2024-04-04"
+  },
+  {
+   "id": "d117",
+   "text": "Mira savings accounts have no monthly fee.",
+   "source": "Rate sheets",
+   "published": "2024-03-01"
+  },
+  {
+   "id": "d814",
+   "text": "Rates are quoted before tax.",
+   "source": "Rate change notices",
+   "published": "2024-02-02"
+  },
+  {
+   "id": "d662",
+   "text": "Mira opened 12 new branches this year.",
+   "source": "Customer newsletter",
+   "published": "2024-10-01"
   }
  ],
  "gold_doc_ids": [

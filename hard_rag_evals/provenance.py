@@ -57,4 +57,4 @@ EXPECTED_DATASET_VERSION = "343cfc03b4b0607a16bd8082e28980b06f76952370a208084c1b
 
 # The same check for the hard split, which has its own dataset version so that
 # adding it changed nothing about the core 42 cases or results on them.
-EXPECTED_HARD_DATASET_VERSION = "b72fae95dd43da00ae7beca3acfa11bb0b03b11c3e24ad4a5654fe2ac1cd1939"
+EXPECTED_HARD_DATASET_VERSION = "2851054d5d68e7152e9f769ac913298629d1f5434f32be2c892384cd75a914bd"

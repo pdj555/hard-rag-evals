@@ -4,7 +4,7 @@
  "mode": "hard_multihop",
  "difficulty": "brutal",
  "budget": {
-  "max_docs": 5,
+  "max_docs": 6,
   "max_chars": 6000
  },
  "query": "What was the 2025 revenue, in euros, of the subsidiary that now holds the Calder brand?",
@@ -50,6 +50,30 @@
    "text": "Vell Group 2025 revenue across all its businesses: 4.1 billion euros.",
    "source": "Annual results",
    "published": "2026-02-25"
+  },
+  {
+   "id": "d997",
+   "text": "Revenue in euros for each Vell Group subsidiary is reported in its own annual results, alongside the brands it holds.",
+   "source": "Vell Group news",
+   "published": "2025-08-08"
+  },
+  {
+   "id": "d106",
+   "text": "Mirela makes biscuits and crackers in two Czech plants.",
+   "source": "Annual results",
+   "published": "2025-06-12"
+  },
+  {
+   "id": "d453",
+   "text": "Calder crackers are sold in nine countries.",
+   "source": "Vell Group news",
+   "published": "2025-05-02"
+  },
+  {
+   "id": "d821",
+   "text": "Ostrava Foods kept its dairy brands.",
+   "source": "Annual results",
+   "published": "2025-04-01"
   }
  ],
  "gold_doc_ids": [

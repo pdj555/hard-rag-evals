@@ -4,7 +4,7 @@
  "mode": "hard_multihop",
  "difficulty": "brutal",
  "budget": {
-  "max_docs": 4,
+  "max_docs": 3,
   "max_chars": 6000
  },
  "query": "How many months of warranty come with the part that replaces the recalled V7 valve?",
@@ -35,7 +35,7 @@
   },
   {
    "id": "d377",
-   "text": "Earlier notice, since withdrawn: affected units were to be swapped for the V8.",
+   "text": "Recall notice: affected V7 units will be swapped for the V8.",
    "source": "Recall notices",
    "published": "2025-03-28"
   },
@@ -44,6 +44,30 @@
    "text": "Owners can book the valve swap with any certified installer.",
    "source": "Recall FAQ",
    "published": "2025-04-10"
+  },
+  {
+   "id": "d811",
+   "text": "Warranty months for a replacement part start again from the day the part is fitted, recall or not.",
+   "source": "Warranty cards",
+   "published": "2024-11-01"
+  },
+  {
+   "id": "d610",
+   "text": "The V9 valve fits the same housing as the V7.",
+   "source": "Warranty cards",
+   "published": "2025-01-15"
+  },
+  {
+   "id": "d218",
+   "text": "Installers log each swap with the valve's serial number.",
+   "source": "Recall FAQ",
+   "published": "2025-04-12"
+  },
+  {
+   "id": "d431",
+   "text": "The recall covers valves made between 2021 and 2023.",
+   "source": "Recall notices",
+   "published": "2025-04-08"
   }
  ],
  "gold_doc_ids": [

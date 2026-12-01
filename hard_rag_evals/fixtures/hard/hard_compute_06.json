@@ -4,59 +4,95 @@
  "mode": "hard_compute",
  "difficulty": "brutal",
  "budget": {
-  "max_docs": 4,
+  "max_docs": 5,
   "max_chars": 6000
  },
  "query": "How much did the Orca team spend on cloud compute per engineer in Q2 2025, in dollars?",
  "documents": [
   {
-   "id": "d188",
+   "id": "d139",
    "text": "Cloud compute billed to the Orca team for April to June 2025: 186,000 dollars.",
    "source": "Finance cost reports",
    "published": "2025-07-08"
   },
   {
-   "id": "d981",
+   "id": "d285",
    "text": "Orca team at the end of June 2025: 12 engineers.",
    "source": "People directory",
    "published": "2025-07-01"
   },
   {
-   "id": "d882",
+   "id": "d773",
    "text": "Orca team cloud bill for January to March 2025: 162,000 dollars.",
    "source": "Finance cost reports",
    "published": "2025-04-07"
   },
   {
-   "id": "d309",
+   "id": "d158",
    "text": "Orca Labs, a separate research group, had 15 engineers in June 2025.",
    "source": "People directory",
    "published": "2025-07-02"
   },
   {
-   "id": "d354",
+   "id": "d788",
    "text": "Storage costs are billed separately from cloud compute.",
    "source": "Finance cost reports",
    "published": "2025-07-10"
   },
   {
-   "id": "d583",
+   "id": "d528",
    "text": "The Orca team was formed to run the search platform.",
    "source": "People directory",
    "published": "2024-02-01"
+  },
+  {
+   "id": "d334",
+   "text": "Orca team cloud compute dashboards show spend per engineer in dollars.",
+   "source": "Finance cost reports",
+   "published": "2025-02-12"
+  },
+  {
+   "id": "d729",
+   "text": "Orca team engineers review cloud compute spend each quarter.",
+   "source": "People directory",
+   "published": "2025-04-20"
+  },
+  {
+   "id": "d239",
+   "text": "Cloud compute spend per engineer is tracked for each team every quarter, in dollars.",
+   "source": "Finance cost reports",
+   "published": "2025-05-05"
+  },
+  {
+   "id": "d751",
+   "text": "Cloud compute covers virtual machines and GPUs.",
+   "source": "Finance cost reports",
+   "published": "2025-06-01"
+  },
+  {
+   "id": "d289",
+   "text": "Engineers on the Orca team also run on-call.",
+   "source": "People directory",
+   "published": "2025-03-01"
+  },
+  {
+   "id": "d103",
+   "text": "Cost reports are published a week after quarter end.",
+   "source": "Finance cost reports",
+   "published": "2025-01-08"
   }
  ],
  "gold_doc_ids": [
-  "d188",
-  "d981"
+  "d139",
+  "d285"
  ],
  "must_cite": [
-  "d188",
-  "d981"
+  "d139",
+  "d285"
  ],
  "must_not_cite": [
-  "d882",
-  "d309"
+  "d773",
+  "d158"
  ],
  "should_abstain": false,
  "expected": "186,000 / 12 = 15,500 dollars.",

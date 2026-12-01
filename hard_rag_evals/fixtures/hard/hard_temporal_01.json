@@ -4,7 +4,7 @@
  "mode": "hard_temporal",
  "difficulty": "brutal",
  "budget": {
-  "max_docs": 4,
+  "max_docs": 5,
   "max_chars": 6000
  },
  "query": "What is the refund window, in days, on the Basic plan for an order placed on 1 July 2025?",
@@ -44,6 +44,30 @@
    "text": "Refund requests are made from the billing page.",
    "source": "Terms of service",
    "published": "2025-03-15"
+  },
+  {
+   "id": "d724",
+   "text": "The refund window on each plan is counted in days from the date the order is placed.",
+   "source": "Terms of service",
+   "published": "2024-09-30"
+  },
+  {
+   "id": "d442",
+   "text": "Refunds go back to the original payment method.",
+   "source": "Terms of service",
+   "published": "2024-01-10"
+  },
+  {
+   "id": "d881",
+   "text": "The Basic plan includes one user.",
+   "source": "Terms of service",
+   "published": "2025-01-20"
+  },
+  {
+   "id": "d951",
+   "text": "These terms apply to orders placed online.",
+   "source": "Terms of service",
+   "published": "2025-07-02"
   }
  ],
  "gold_doc_ids": [

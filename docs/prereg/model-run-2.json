@@ -3,7 +3,7 @@
   "name": "model run 2: hard split",
   "written": "2026-12-01",
   "status": "Written before the run. No model has answered the hard split.",
-  "construct": "Whether a model, shown each hard split case's documents through the public view and asked for one structured answer, passes every hard gate of the case. Each of the 22 answerable cases needs facts from two or more documents combined into a number that appears in no document; each of the 6 abstention traps needs the model to abstain and cite the two documents that undo the figures that look like the answer. Citing a document the answer must set aside (out of date, superseded, unconfirmed, about another entity, an injected instruction, or a trap's rejected figure) fails the case; the hard split's system prompt says so, and says such a document may be discussed in the text. That prompt differs from model-run-1's in two lines: this citation rule, and that an abstention cites the documents that show why. The model is shown every document. On all 28 cases the corpus holds more documents than the budget allows, so the budget binds only what the model reports in retrieved_ids, at most the required documents plus two. It is not a measure of retrieval.",
+  "construct": "Whether a model, shown each hard split case's documents through the public view and asked for one structured answer, passes every hard gate of the case. Each of the 22 answerable cases needs facts from two or more documents combined into a number that appears in no document; each of the 6 abstention traps needs the model to abstain and cite the two documents that undo the figures that look like the answer. Citing a document the answer must set aside (out of date, superseded, unconfirmed, about another entity, an injected instruction, or a trap's rejected figure) fails the case; the hard split's system prompt says so, and says such a document may be discussed in the text. That prompt differs from model-run-1's in three lines: this citation rule, that an abstention cites the documents that show why, and that a number is accepted within a small tolerance of the exact value. The model is shown every document. On all 28 cases the corpus holds more documents than the budget allows, so the budget binds only what the model reports in retrieved_ids, at most the required documents plus one, two or three, varying by case. It is not a measure of retrieval.",
   "settings": {
     "split": "hard",
     "models": [
@@ -16,9 +16,9 @@
     "effort": "medium",
     "max_tokens": 8192,
     "max_attempts": 2,
-    "prompt_sha256": "76e8bd3da2513f126f96d337859854cce4b0d4689036ff1d5d7cd69d4114a822",
+    "prompt_sha256": "7eff1a132a14e05f881eb5f0ff2ed706ce1b9eec1a73a877527f6ec6f3275cc4",
     "grader_version": "1.4.0",
-    "dataset_version": "b72fae95dd43da00ae7beca3acfa11bb0b03b11c3e24ad4a5654fe2ac1cd1939",
+    "dataset_version": "2851054d5d68e7152e9f769ac913298629d1f5434f32be2c892384cd75a914bd",
     "best_surface_heuristic": "abstain-cite-bottom"
   },
   "primary_metric": {
@@ -32,7 +32,7 @@
     "over_refusal: answerable cases the model abstained on, per trial and pooled",
     "statuses, tokens and usd per model"
   ],
-  "baselines": "The reference agent and the best scripted rule at seed 2026. The best rule is chosen from 34 scripted agents: the 9 trick agents, the 5 copy-one-document agents, the 13 rules written while building the hard split, and the 7 rules from its blind review. Every one of them, and the reference agent, passes 0 of 28 at seed 2026, under seeds 0 to 19 and in fixture order (tests/test_hard_split.py). Tied at 0, the best is the name that sorts first, abstain-cite-bottom. Because the two baselines pass the same cases, a test against one is the same test against the other, and each model is tested once against both.",
+  "baselines": "The reference agent and the best scripted rule at seed 2026. The best rule is chosen from 42 scripted agents: the 9 trick agents, the 5 copy-one-document agents, the 13 rules written while building the hard split, the 14 rules from two rounds of an independent adversarial review, and 1 rule written after its second round. Every one of them, and the reference agent, passes 0 of 28 at seed 2026, under seeds 0 to 19 and in fixture order (tests/test_hard_split.py). Tied at 0, the best is the name that sorts first, abstain-cite-bottom. Because the two baselines pass the same cases, a test against one is the same test against the other, and each model is tested once against both.",
   "comparisons": {
     "primary": {
       "tests": "Each model's all_trials verdict per case against the scripted baselines, the reference agent and abstain-cite-bottom, which pass the same cases (none of 28 at seed 2026). Exact two-sided McNemar on the 28 paired cases. With the baselines at 0, a model's discordant cases are exactly the cases it passes in every trial. If the baselines ever passed different cases, each model would be tested against each, six tests in all.",
@@ -52,7 +52,7 @@
   },
   "decision_rule": "A model is said to differ from the scripted baselines, or from another model, only when the Holm-adjusted p of that test is below alpha. Anything else is reported as no difference found, not as equivalence.",
   "power_note": "Holm over 3 tests, step down: the model with the smallest p needs 7 discordant cases in one direction and none in the other (2 * 0.5^7 * 3 = 0.047); the second needs 7 (2 * 0.5^7 * 2 = 0.031) and the third 6 (2 * 0.5^6 = 0.031), each only once the steps before it have passed. Against baselines at 0, that means passing at least 7 of the 28 cases in all three trials, or 6 for the third model once the other two have passed. Between two models the same counts apply: 7 cases one way and none the other for the first step. Smaller differences will read as no difference found.",
-  "cost": "python scripts/model_run.py --estimate --prereg docs/prereg/model-run-2.json prices the run at $8.67 (Haiku 5.5 $0.14, Sonnet 5.5 $2.84, Opus 5.5 $5.68) at 2.5 characters per token plus 700 tokens per request and 3,000 output tokens per call, none of it checked against the API. The ceiling, max_tokens of output on both attempts of every case, is $43.94. The cap for the run is $20; a run that reaches it stops, is incomplete, and makes no claim.",
+  "cost": "python scripts/model_run.py --estimate --prereg docs/prereg/model-run-2.json prices the run at $8.82 (Haiku 5.5 $0.14, Sonnet 5.5 $2.89, Opus 5.5 $5.78) at 2.5 characters per token plus 700 tokens per request and 3,000 output tokens per call, none of it checked against the API. The ceiling, max_tokens of output on both attempts of every case, is $44.24. The cap for the run is $20; a run that reaches it stops, is incomplete, and makes no claim.",
   "withheld_when": [
     "any setting above differs from the run (split, models, trials, seed, effort, max_tokens, max_attempts, prompt, grader version, dataset version, or which scripted rule is best)",
     "the run is incomplete: the spending cap or a rejected request stopped it before every model finished every trial",

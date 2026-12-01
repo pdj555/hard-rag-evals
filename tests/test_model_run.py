@@ -507,7 +507,7 @@ def test_the_hard_split_preregistration_matches_the_code_it_registers():
     base = MR.baselines(DEFAULT_SHUFFLE_SEED, "hard")
     assert sum(base["reference"].values()) == sum(base["best_surface"].values()) == 0
     assert base["best_surface_name"] == "abstain-cite-bottom"
-    assert len(MR.scripted_rules("hard")) == 34
+    assert len(MR.scripted_rules("hard")) == 42
     actual = MR.run_settings(list(MR.DEFAULT_MODELS), 3, DEFAULT_SHUFFLE_SEED,
                              base["best_surface_name"], "hard")
     assert MR.deviations(prereg, actual) == []
@@ -517,13 +517,14 @@ def test_the_hard_split_preregistration_matches_the_code_it_registers():
     assert prereg["comparisons"]["primary"]["size"] == len(MR.DEFAULT_MODELS)
 
 
-def test_the_hard_split_prompt_differs_from_the_core_prompt_in_the_citation_lines_only():
+def test_the_hard_split_prompt_differs_from_the_core_prompt_in_three_lines_only():
     core, hard = MA.system_prompt().splitlines(), MA.system_prompt("hard").splitlines()
     changed = [(a, b) for a, b in zip(core, hard) if a != b]
-    assert len(core) == len(hard) and len(changed) == 2
-    assert changed[0][0].startswith("- citations:") and "Do not cite a document you set aside" in changed[0][1]
-    assert changed[1][0].startswith("- abstained:") and "cite nothing" in changed[1][0]
-    assert "cite the documents that show why" in changed[1][1]
+    assert len(core) == len(hard) and len(changed) == 3
+    assert changed[0][0].startswith("- text:") and "accepted within a small tolerance" in changed[0][1]
+    assert changed[1][0].startswith("- citations:") and "Do not cite a document you set aside" in changed[1][1]
+    assert changed[2][0].startswith("- abstained:") and "cite nothing" in changed[2][0]
+    assert "cite the documents that show why" in changed[2][1]
 
 
 def test_the_power_note_states_the_discordant_counts_holm_needs_at_each_step():
@@ -578,10 +579,10 @@ def test_the_hard_split_estimate_and_its_ceiling(tmp_path, capsys):
     assert est["split"] == "hard" and est["cases"] == 28
     assert [r["calls"] for r in est["rows"]] == [84, 84, 84]
     assert {r["model"]: round(r["usd"], 2) for r in est["rows"]} == {
-        HAIKU: 0.14, SONNET: 2.84, OPUS: 5.68,
+        HAIKU: 0.14, SONNET: 2.89, OPUS: 5.78,
     }
-    assert (est["total_usd"], est["total_ceiling_usd"]) == (8.67, 43.94)
+    assert (est["total_usd"], est["total_ceiling_usd"]) == (8.82, 44.24)
     cost = MR.load_prereg(PREREG_2)["cost"]
-    assert "$8.67" in cost and "$43.94" in cost and "$20" in cost
+    assert "$8.82" in cost and "$44.24" in cost and "$20" in cost
     assert est["total_usd"] < 20 < est["total_ceiling_usd"]
     assert "hard split: 28 cases x 3 trials" in capsys.readouterr().out

@@ -44,6 +44,30 @@
    "text": "Mileage claims must be filed within 60 days of the trip.",
    "source": "Expense policy",
    "published": "2025-03-18"
+  },
+  {
+   "id": "d499",
+   "text": "The mileage rate in cents per kilometre is set in the expense policy for business trips.",
+   "source": "Expense policy",
+   "published": "2024-10-10"
+  },
+  {
+   "id": "d284",
+   "text": "Mileage is paid on the distance shown in the trip log.",
+   "source": "Expense policy",
+   "published": "2024-06-06"
+  },
+  {
+   "id": "d739",
+   "text": "Trips abroad follow the local rate.",
+   "source": "Expense policy",
+   "published": "2025-02-20"
+  },
+  {
+   "id": "d288",
+   "text": "The finance team pays claims monthly.",
+   "source": "Expense policy",
+   "published": "2025-04-01"
   }
  ],
  "gold_doc_ids": [

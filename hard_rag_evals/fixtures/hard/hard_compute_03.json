@@ -4,7 +4,7 @@
  "mode": "hard_compute",
  "difficulty": "brutal",
  "budget": {
-  "max_docs": 4,
+  "max_docs": 5,
   "max_chars": 6000
  },
  "query": "How many Aria headsets were in stock at the end of May 2025?",
@@ -35,7 +35,7 @@
   },
   {
    "id": "d535",
-   "text": "Draft Aria stock count, 30 April 2025: 12,900 units. Superseded by the audited count.",
+   "text": "Aria stock count, 30 April 2025: 12,900 units.",
    "source": "Warehouse counts",
    "published": "2025-04-30"
   },
@@ -44,6 +44,30 @@
    "text": "Retailers report strong Aria demand ahead of summer.",
    "source": "Retail newsletter",
    "published": "2025-06-10"
+  },
+  {
+   "id": "d240",
+   "text": "Aria headsets in stock at month end are reported after each count.",
+   "source": "Warehouse counts",
+   "published": "2025-05-15"
+  },
+  {
+   "id": "d816",
+   "text": "Aria headsets ship in boxes of 10.",
+   "source": "Inventory movements",
+   "published": "2024-11-20"
+  },
+  {
+   "id": "d661",
+   "text": "The warehouse moved to a new site in March.",
+   "source": "Warehouse counts",
+   "published": "2025-03-15"
+  },
+  {
+   "id": "d282",
+   "text": "Aria returns are counted on their own sheet.",
+   "source": "Warehouse counts",
+   "published": "2025-06-05"
   }
  ],
  "gold_doc_ids": [

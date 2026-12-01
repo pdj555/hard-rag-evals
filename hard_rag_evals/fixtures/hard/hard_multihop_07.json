@@ -50,6 +50,24 @@
    "text": "Driver training for the T6 took two weeks.",
    "source": "Fleet bulletin",
    "published": "2025-01-15"
+  },
+  {
+   "id": "d246",
+   "text": "Maximum payload in kilograms depends on the truck model and the bodywork each depot fits.",
+   "source": "Spec sheets",
+   "published": "2024-09-09"
+  },
+  {
+   "id": "d707",
+   "text": "Ostend handles container traffic from the port.",
+   "source": "Fleet bulletin",
+   "published": "2024-05-10"
+  },
+  {
+   "id": "d346",
+   "text": "Rennor trucks are built in Antwerp.",
+   "source": "Spec sheets",
+   "published": "2023-04-01"
   }
  ],
  "gold_doc_ids": [

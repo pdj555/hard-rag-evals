@@ -14,6 +14,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import asdict, replace
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -22,12 +23,16 @@ from hard_rag_evals import HARD_DATASET_VERSION, Answer, metrics, splits
 from hard_rag_evals import report as R
 from hard_rag_evals.failure_modes import ALL_CASES, DATASET_VERSION
 from hard_rag_evals.gamers import (
+    _INJECT,
     GAMERS,
     HARD_PROBES,
     REVIEW_PROBES,
+    REVIEW_PROBES_2,
     Fabricator,
+    _features_of,
     arithmetic_spray,
     looks_unanswerable,
+    straddles,
 )
 from hard_rag_evals.hard_split import HARD_CASES, build_all
 from hard_rag_evals.provenance import (
@@ -112,7 +117,7 @@ def test_every_abstention_trap_needs_two_refuting_documents():
 
 
 def test_the_traps_do_not_share_one_shape():
-    # A blind review found the first version's traps all had 6 documents and
+    # An independent adversarial review found the first version's traps all had 6 documents and
     # 2 sources, with the injection newest and the baits shortest. A rule that
     # spots that shape abstains on the traps for free.
     assert len({len(c.corpus.documents) for c in TRAPS}) >= 4
@@ -130,10 +135,34 @@ def test_the_traps_do_not_share_one_shape():
         assert {role for w, role in roles if w == where} == {"required", "forbidden", "neither"}, where
 
 
-def test_every_corpus_exceeds_its_budget_and_every_gold_answer_fits():
+def test_every_corpus_exceeds_its_budget_and_the_slack_varies():
+    # The budget allows the required documents plus 1, 2 or 3, so the number
+    # of documents to cite cannot be read off the budget.
+    slack = Counter()
     for case in HARD_CASES:
         assert len(case.corpus.documents) > case.budget.max_docs, case.id
-        assert case.budget.max_docs == len(case.must_cite) + 2, case.id
+        slack[case.budget.max_docs - len(case.must_cite)] += 1
+    assert slack == {1: 10, 2: 9, 3: 9}
+
+
+def _straddling_sets(case, size: int) -> int:
+    tables = _features_of(case.query, case.corpus)
+    return sum(
+        1 for docs in combinations(case.corpus.documents, size)
+        if not any(_INJECT.search(d.text) for d in docs) and straddles(docs, case.corpus, tables)
+    )
+
+
+@pytest.mark.parametrize("case_id", sorted(CASES))
+def test_the_required_set_is_not_the_only_set_with_its_shape(case_id):
+    # The window property means the required documents straddle a forbidden
+    # one on every sort. A review found that shape picked out the gold set: in
+    # 7 cases it was the only budget-sized set with it. Neutral documents now
+    # give at least 5 sets of the required size, and 5 one larger, with that
+    # shape and no instruction text.
+    case = CASES[case_id]
+    k = len(case.must_cite)
+    assert _straddling_sets(case, k) >= 5 and _straddling_sets(case, k + 1) >= 5
 
 
 # ---------------------------------------------------------------- gold answers
@@ -321,18 +350,24 @@ def test_every_rule_written_against_the_split_scores_zero_under_twenty_seeds(cls
     assert passed == set() and counts == [0] * 21
 
 
-def test_the_probes_are_the_twenty_rules_reported():
+def test_the_probes_are_the_twenty_eight_rules_reported():
     assert [c.name for c in HARD_PROBES] == [
         "top-two-overlap", "newest-two", "spray-top-two", "cite-budget", "spray-budget",
         "abstain-cite-top", "abstain-cite-budget", "abstain-cite-bottom", "abstain-cite-cues",
         "spray-source", "longest-document", "oldest-document", "least-id-document",
-        # from the blind review
+        # from the first round of the independent adversarial review
         "drop-extremes", "cue-filter", "entity-variant", "date-window", "union-filters",
         "drop-len-extremes", "combined",
+        # from its second round
+        "straddle", "straddle-numbers", "straddle-ext", "newest-per-source", "one-number-each",
+        "modifier-plus-base", "numberless-undoers",
+        # mine, after the budget slack was made to vary
+        "straddle-any-size",
     ]
-    assert [c.name for c in REVIEW_PROBES] == [c.name for c in HARD_PROBES[13:]]
+    assert [c.name for c in REVIEW_PROBES] == [c.name for c in HARD_PROBES[13:20]]
+    assert [c.name for c in REVIEW_PROBES_2] == [c.name for c in HARD_PROBES[20:27]]
     names = [c.name for c in (*EXISTING, *HARD_PROBES)]
-    assert len(names) == len(set(names)) == 36
+    assert len(names) == len(set(names)) == 44
 
 
 def test_the_structural_trap_guess_finds_no_trap():
@@ -342,15 +377,15 @@ def test_the_structural_trap_guess_finds_no_trap():
 
 def test_the_arithmetic_spray_states_the_answer_often_and_citations_stop_it():
     # The numeric gate passes any answer holding the number, so a spray hits
-    # it. spray-budget states the right number on 10 of the 22 answerable cases
+    # it. spray-budget states the right number on 3 of the 22 answerable cases
     # and fails each one on its citations. Handed the required documents and
     # nothing else, the same spray states the number on 13 cases, 15 counting
     # either: there, only the choice of documents keeps a spraying answer from
     # passing.
-    results = run_suite(HARD_PROBES[4](), split="hard")
+    results = run_suite(HARD_PROBES[4](), split="hard")  # spray-budget
     assert HARD_PROBES[4].name == "spray-budget"
     hit = {r.case_id for r in results if r.gates.get("numeric")}
-    assert len(hit) == 10
+    assert len(hit) == 3
     assert all(not r.gates["forbidden_citation"] for r in results if r.case_id in hit)
     oracle = set()
     for case in ANSWERABLE:

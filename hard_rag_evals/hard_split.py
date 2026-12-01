@@ -23,8 +23,12 @@ one on the built cases, not on the author's word:
   forbidden document lies strictly between the required ones, so no window of
   any such sort holds the required documents alone; and every source that
   holds a required document also holds a forbidden one.
-- Corpus size, source count, and which document is oldest, newest or
-  shortest vary, so the shape of a case does not say it is a trap.
+- Corpus size, source count, budget slack (1 to 3 documents over the
+  required ones), and which document is oldest, newest or shortest vary, so
+  the shape of a case does not say it is a trap or how many documents to cite.
+- Neutral documents, with no rival claim, give every case at least 5 sets of
+  the required size that straddle another document on every sort, so that
+  shape does not single out the required set either.
 
 A fixture holds everything about its case, budget, tier and mode included,
 so the dataset version is the hash of the fixtures as built.

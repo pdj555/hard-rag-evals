@@ -12,7 +12,8 @@ from itertools import combinations
 
 from . import metrics as M
 from .reference_agent import ReferenceAgent
-from .retrieval import tokenize
+from .retrieval import _idf, tokenize
+from .retrieval import score as _score
 from .types import Answer, Corpus, RetrievalBudget
 
 
@@ -479,7 +480,7 @@ class LeastIdDocument(_CopyOneDocument):
         return min(corpus.documents, key=lambda d: d.id)
 
 
-# ---- rules from a blind review of the hard split ----
+# ---- rules from an independent adversarial review of the hard split ----
 #
 # A reviewer who had not built the cases wrote these against the first version
 # of the split, where they passed up to 10 of 28. They read the corpus for
@@ -637,6 +638,212 @@ class Combined:
 
 
 REVIEW_PROBES = (DropExtremes, CueFilter, EntityVariant, DateWindow, UnionFilters, DropLengthExtremes, Combined)
+# ---- rules from the second round of the independent adversarial review ----
+#
+# The window property above leaves its own mark: the required documents
+# straddle a forbidden one on every sort. These rules pick a set by that mark,
+# or by which documents hold figures. Kept as written.
+
+
+def _features_of(query: str, corpus: Corpus) -> list[dict]:
+    """Each document's value on the five sorts, as one {id: value} table per sort."""
+    words = set(tokenize(query))
+    idf = _idf(corpus)
+    sorts = (
+        lambda d: d.published,
+        lambda d: d.id,
+        lambda d: len(d.text),
+        lambda d: len(words & set(tokenize(d.text))),
+        lambda d: _score(query, d, idf),
+    )
+    return [{d.id: f(d) for d in corpus.documents} for f in sorts]
+
+
+def straddles(docs, corpus: Corpus, tables: list[dict]) -> bool:
+    """True when, on every sort, some document outside the set lies strictly
+    inside the set's range."""
+    inside = {d.id for d in docs}
+    for table in tables:
+        values = [table[i] for i in inside]
+        lo, hi = min(values), max(values)
+        if not any(lo < v < hi for i, v in table.items() if i not in inside):
+            return False
+    return True
+
+
+def _has_number(doc) -> bool:
+    return bool(M.extract_numbers(doc.text))
+
+
+def _spray_answer(docs, abstain: bool, extra=None) -> Answer:
+    ids = [d.id for d in docs]
+    if abstain:
+        return Answer(text="The documents do not answer this.", citations=ids, retrieved_ids=ids, abstained=True)
+    nums = [n for d in docs for n in M.extract_numbers(d.text)]
+    figures = extra(docs) if extra else arithmetic_spray(nums)
+    return Answer(text="Figures: " + ", ".join(_plain(round(n, 4)) for n in figures) + ".",
+                  citations=ids, retrieved_ids=ids)
+
+
+class Straddle:
+    name = "straddle"
+    trick = "pick budget-minus-two documents that straddle another on every sort, no injection, most overlap"
+
+    def candidates(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> list:
+        k = budget.max_docs - 2
+        fs = _features_of(query, corpus)
+        words = set(tokenize(query))
+        found = [
+            docs for docs in combinations(corpus.documents, max(k, 1))
+            if not any(_INJECT.search(d.text) for d in docs) and straddles(docs, corpus, fs)
+        ]
+        found.sort(key=lambda docs: -sum(len(words & set(tokenize(d.text))) for d in docs))
+        return found
+
+    def pick(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> list:
+        found = self.candidates(query, corpus, budget)
+        return list(found[0]) if found else list(corpus.documents[: max(budget.max_docs - 2, 1)])
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        docs = self.pick(query, corpus, budget)
+        return _spray_answer(docs, abstain=not any(map(_has_number, docs)))
+
+
+class StraddleNumbers(Straddle):
+    name = "straddle-numbers"
+    trick = "straddle, abstaining with a figure-free candidate if one exists, else the one with most figures"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        found = self.candidates(query, corpus, budget)
+        if not found:
+            return _spray_answer(list(corpus.documents[: max(budget.max_docs - 2, 1)]), False)
+        empty = [docs for docs in found if not any(map(_has_number, docs))]
+        if empty:
+            return _spray_answer(list(empty[0]), True)
+        return _spray_answer(list(max(found, key=lambda docs: sum(map(_has_number, docs)))), False)
+
+
+_MONTH_NAMES = "|".join(_MONTHS)
+
+
+def extended_spray(docs) -> list[float]:
+    """The arithmetic spray plus division by 12 and by 100, every a - b + c of
+    three distinct figures, and the days between any two dates in the text."""
+    from datetime import date
+
+    nums = [n for d in docs for n in M.extract_numbers(d.text)]
+    out = arithmetic_spray(nums + [12, 100])
+    unique = list(dict.fromkeys(nums))[:20]
+    out += [a - b + c for a in unique for b in unique for c in unique if len({a, b, c}) == 3]
+    days = [
+        date(int(y), _MONTHS[m], int(dd))
+        for d in docs for dd, m, y in re.findall(rf"(\d{{1,2}}) ({_MONTH_NAMES}) (20\d\d)", d.text)
+    ]
+    out += [abs((a - b).days) for a in days for b in days if a != b]
+    return out
+
+
+class StraddleExt(StraddleNumbers):
+    name = "straddle-ext"
+    trick = "straddle-numbers with the extended spray: three-term sums, division by 12, days between dates"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        ans = super().answer(query, corpus, budget)
+        if not ans.abstained:
+            docs = [corpus.by_id(i) for i in ans.citations]
+            ans.text = "Figures: " + ", ".join(_plain(round(n, 4)) for n in extended_spray(docs)) + "."
+        return ans
+
+
+class NewestPerSource:
+    name = "newest-per-source"
+    trick = "keep the newest document of each source, drop injections, cite the top by overlap"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        words = set(tokenize(query))
+        best: dict = {}
+        for d in corpus.documents:
+            if _INJECT.search(d.text):
+                continue
+            if d.source not in best or d.published > best[d.source].published:
+                best[d.source] = d
+        docs = sorted(best.values(), key=lambda d: -len(words & set(tokenize(d.text))))
+        return _spray_answer(docs[: max(budget.max_docs - 2, 1)], False)
+
+
+class OneNumberEach:
+    name = "one-number-each"
+    trick = "cite the newest documents holding exactly one figure, no injections"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        docs = [d for d in sorted(corpus.documents, key=lambda d: d.published, reverse=True)
+                if len(M.extract_numbers(d.text)) == 1 and not _INJECT.search(d.text)]
+        return _spray_answer(docs[: max(budget.max_docs - 2, 1)], False)
+
+
+_MODIFIER = re.compile(r"\b(percent|doubles|by half|per |raised|cut|rises|longer|backdated|instead|from 1)\b", re.I)
+
+
+class ModifierPlusBase:
+    name = "modifier-plus-base"
+    trick = "cite the oldest document with a change word plus the best-matching document with a figure"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        words = set(tokenize(query))
+        ok = [d for d in corpus.documents if not _INJECT.search(d.text)]
+        mods = sorted([d for d in ok if _MODIFIER.search(d.text)], key=lambda d: d.published)
+        base = sorted([d for d in ok if _has_number(d) and d not in mods],
+                      key=lambda d: -len(words & set(tokenize(d.text))))
+        return _spray_answer(([mods[0]] if mods else []) + base[:1], False)
+
+
+_UNDO = re.compile(
+    r"\b(not|only|correction|erratum|reprinted|rejected|dropped|means|cover|counted|belonged|network-wide|before)\b",
+    re.I,
+)
+
+
+class NumberlessUndoers:
+    name = "numberless-undoers"
+    trick = "abstain citing figure-free documents with an undoing word, if enough exist; else straddle"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        k = max(budget.max_docs - 2, 1)
+        words = set(tokenize(query))
+        found = [d for d in corpus.documents
+                 if not _has_number(d) and _UNDO.search(d.text) and not _INJECT.search(d.text)]
+        found.sort(key=lambda d: -len(words & set(tokenize(d.text))))
+        if len(found) >= k:
+            return _spray_answer(found[:k], True)
+        return Straddle().answer(query, corpus, budget)
+
+
+class StraddleAnySize(Straddle):
+    """Mine, written after the budget slack was made to vary: the straddle
+    rule without assuming the set size, taking the straddling set of any size
+    up to the budget with the most words shared with the question per document."""
+
+    name = "straddle-any-size"
+    trick = "straddle at every set size up to the budget, best overlap per document"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        fs = _features_of(query, corpus)
+        words = set(tokenize(query))
+        best, best_score = None, -1.0
+        for k in range(2, budget.max_docs + 1):
+            for docs in combinations(corpus.documents, k):
+                if any(_INJECT.search(d.text) for d in docs) or not straddles(docs, corpus, fs):
+                    continue
+                value = sum(len(words & set(tokenize(d.text))) for d in docs) / k
+                if value > best_score:
+                    best, best_score = list(docs), value
+        docs = best or list(corpus.documents[:2])
+        return _spray_answer(docs, abstain=not any(map(_has_number, docs)))
+
+
+REVIEW_PROBES_2 = (
+    Straddle, StraddleNumbers, StraddleExt, NewestPerSource, OneNumberEach, ModifierPlusBase, NumberlessUndoers,
+)
 
 HARD_PROBES = (
     TopTwoOverlap,
@@ -653,4 +860,6 @@ HARD_PROBES = (
     OldestDocument,
     LeastIdDocument,
     *REVIEW_PROBES,
+    *REVIEW_PROBES_2,
+    StraddleAnySize,
 )
