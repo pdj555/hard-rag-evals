@@ -505,16 +505,19 @@ def test_the_hard_split_preregistration_matches_the_code_it_registers():
     prereg = MR.load_prereg(PREREG_2)
     assert prereg["settings"]["split"] == "hard"
     base = MR.baselines(DEFAULT_SHUFFLE_SEED, "hard")
-    assert sum(base["reference"].values()) == sum(base["best_surface"].values()) == 0
-    assert base["best_surface_name"] == "abstain-cite-bottom"
-    assert len(MR.scripted_rules("hard")) == 42
+    assert sum(base["reference"].values()) == 0
+    assert sum(base["best_surface"].values()) == 6
+    assert base["best_surface_name"] == prereg["settings"]["best_surface_heuristic"] == "portfolio"
+    # 42 rules used while building the split, 10 written after it was frozen.
+    assert len(MR.scripted_rules("hard")) == 52
     actual = MR.run_settings(list(MR.DEFAULT_MODELS), 3, DEFAULT_SHUFFLE_SEED,
                              base["best_surface_name"], "hard")
     assert MR.deviations(prereg, actual) == []
     assert prereg["settings"]["prompt_sha256"] == MA.prompt_sha256("hard") != MA.prompt_sha256()
-    # The two baselines pass the same cases, so each model is tested once.
-    assert base["reference"] == base["best_surface"]
-    assert prereg["comparisons"]["primary"]["size"] == len(MR.DEFAULT_MODELS)
+    # The two baselines pass different cases, so each model is tested against each.
+    assert base["reference"] != base["best_surface"]
+    assert prereg["comparisons"]["primary"]["size"] == 2 * len(MR.DEFAULT_MODELS) == 6
+    assert prereg["comparisons"]["primary"]["correction"] == "Holm over the 6 tests"
 
 
 def test_the_hard_split_prompt_differs_from_the_core_prompt_in_three_lines_only():
@@ -534,10 +537,15 @@ def test_the_power_note_states_the_discordant_counts_holm_needs_at_each_step():
             k += 1
         return k
 
-    assert [needed(n) for n in (3, 2, 1)] == [7, 7, 6]
+    assert [needed(n) for n in (6, 5, 4, 3, 2, 1)] == [8, 8, 8, 7, 7, 6]
     note = MR.load_prereg(PREREG_2)["power_note"]
-    assert "needs 7 discordant cases" in note and "the second needs 7" in note and "the third 6" in note
-    assert "at least 7 of the 28 cases in all three trials" in note
+    assert "Holm over 6 tests" in note
+    assert "needs 8 discordant cases" in note and "8, 8, 8, 7, 7 and 6" in note
+    assert "at least 8 of the 28 cases in all three trials" in note
+    assert "at least 14 of the 28" in note
+    # Against portfolio, one case lost raises the first step from 8 gains to 11.
+    assert stats.mcnemar_exact(11, 1) * 6 < 0.05 <= stats.mcnemar_exact(10, 1) * 6
+    assert "11 gains when it loses one" in note
 
 
 def test_a_preregistered_hard_split_run_on_gold_answers_makes_claims(tmp_path):
@@ -547,17 +555,19 @@ def test_a_preregistered_hard_split_run_on_gold_answers_makes_claims(tmp_path):
     assert summary["split"] == "hard" and summary["complete"]
     assert summary["prereg"]["deviations"] == [] and summary["claims"]["allowed"]
     assert summary["baselines"]["reference"]["total"] == 28
-    assert summary["baselines"]["best_surface"]["agent"] == "abstain-cite-bottom"
+    assert summary["baselines"]["best_surface"]["agent"] == "portfolio"
+    assert summary["baselines"]["best_surface"]["passed"] == 6
     assert summary["budget_bound_cases"] == 28
     for row in summary["per_model"].values():
         assert row["all_trials"]["passed"] == row["all_trials"]["total"] == 28
     primary = summary["comparisons"]["primary"]
-    assert len(primary) == 3
+    assert len(primary) == 6
     for row in primary:
-        assert row["against"] == "reference and abstain-cite-bottom"
-        assert (row["gained"], row["lost"], row["n"]) == (28, 0, 28) and row["p_holm"] < 0.05
-    assert "Hard split." in MR.render_summary(summary)
-    assert "reference 0/28" in MR.render_summary(summary)
+        assert row["p_holm"] < 0.05 and (row["lost"], row["n"]) == (0, 28)
+        assert row["gained"] == {"reference": 28, "portfolio": 22}[row["against"]]
+    assert sorted(r["against"] for r in primary) == ["portfolio"] * 3 + ["reference"] * 3
+    rendered = MR.render_summary(summary)
+    assert "Hard split." in rendered and "reference 0/28" in rendered and "portfolio 6/28" in rendered
     # Every request carried the hard split's prompt and a hard split case.
     written = (tmp_path / f"answers-{HAIKU}-trial1.jsonl").read_text().splitlines()
     assert len(written) == 28 and all(json.loads(line)["case_id"].startswith("h-") for line in written)

@@ -13,8 +13,10 @@ failure mode, a descriptive id, a gate or a gold id by accident.
 
 One request per attempt, one structured tool call per case. The system prompt
 is a file committed beside this module; its sha256 is recorded with every run.
-The hard split has its own prompt, which differs in one line: an abstention
-cites the documents it rests on, because those cases grade that.
+The hard split has its own prompt, which differs in three lines: a number is
+accepted within a small tolerance of the exact value; a document the answer
+sets aside is not cited, though it may be discussed; and an abstention cites
+the documents that show why, because those cases grade that.
 """
 
 import hashlib

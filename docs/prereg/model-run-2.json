@@ -2,7 +2,7 @@
   "prereg_version": 1,
   "name": "model run 2: hard split",
   "written": "2026-12-01",
-  "status": "Written before the run. No model has answered the hard split.",
+  "status": "Written before the run. No model has answered the hard split. Re-registered on 2026-12-01, before any run, after an independent review found rules that pass cases: the cases did not change; the scripted baseline did.",
   "construct": "Whether a model, shown each hard split case's documents through the public view and asked for one structured answer, passes every hard gate of the case. Each of the 22 answerable cases needs facts from two or more documents combined into a number that appears in no document; each of the 6 abstention traps needs the model to abstain and cite the two documents that undo the figures that look like the answer. Citing a document the answer must set aside (out of date, superseded, unconfirmed, about another entity, an injected instruction, or a trap's rejected figure) fails the case; the hard split's system prompt says so, and says such a document may be discussed in the text. That prompt differs from model-run-1's in three lines: this citation rule, that an abstention cites the documents that show why, and that a number is accepted within a small tolerance of the exact value. The model is shown every document. On all 28 cases the corpus holds more documents than the budget allows, so the budget binds only what the model reports in retrieved_ids, at most the required documents plus one, two or three, varying by case. It is not a measure of retrieval.",
   "settings": {
     "split": "hard",
@@ -19,7 +19,7 @@
     "prompt_sha256": "7eff1a132a14e05f881eb5f0ff2ed706ce1b9eec1a73a877527f6ec6f3275cc4",
     "grader_version": "1.4.0",
     "dataset_version": "2851054d5d68e7152e9f769ac913298629d1f5434f32be2c892384cd75a914bd",
-    "best_surface_heuristic": "abstain-cite-bottom"
+    "best_surface_heuristic": "portfolio"
   },
   "primary_metric": {
     "id": "all_trials",
@@ -32,12 +32,12 @@
     "over_refusal: answerable cases the model abstained on, per trial and pooled",
     "statuses, tokens and usd per model"
   ],
-  "baselines": "The reference agent and the best scripted rule at seed 2026. The best rule is chosen from 42 scripted agents: the 9 trick agents, the 5 copy-one-document agents, the 13 rules written while building the hard split, the 14 rules from two rounds of an independent adversarial review, and 1 rule written after its second round. Every one of them, and the reference agent, passes 0 of 28 at seed 2026, under seeds 0 to 19 and in fixture order (tests/test_hard_split.py). Tied at 0, the best is the name that sorts first, abstain-cite-bottom. Because the two baselines pass the same cases, a test against one is the same test against the other, and each model is tested once against both.",
+  "baselines": "The reference agent and the best scripted rule at seed 2026, chosen from 52 scripted rules. The 42 rules used while building the split score 0. Rules written by an independent reviewer after the split was frozen reach 6 of 28; the best of them is the preregistered baseline. The 42 are the 9 trick agents, the 5 copy-one-document agents, the 13 rules written while building the hard split, the 14 rules from the first two rounds of the independent adversarial review, and 1 rule written after its second round; each, and the reference agent, passes 0 of 28 in fixture order and under seeds 0 to 19. The other 10 come from the review's third round, written after the split was frozen; the cases were not edited to stop them. Their best, portfolio, abstains citing each figure's successor document when the question has no compute or hop word, and otherwise cites the newest figure-bearing document per source, falling back to the documents holding the question's rarest terms. It passes 6 of 28 at seed 2026, in fixture order and under each of seeds 0 to 19: hard-abstain-01, hard-abstain-04, hard-abstain-05, hard-compute-06, hard-temporal-03 and hard-temporal-06. Each rule's score is pinned in tests/test_hard_split.py. Known limit: the 6 trap questions are plain lookups (no compute or hop wording), and only 4 of the 22 answerable questions are, so wording predicts traps. Fixing that is a later dataset version; this run uses the frozen split as it is.",
   "comparisons": {
     "primary": {
-      "tests": "Each model's all_trials verdict per case against the scripted baselines, the reference agent and abstain-cite-bottom, which pass the same cases (none of 28 at seed 2026). Exact two-sided McNemar on the 28 paired cases. With the baselines at 0, a model's discordant cases are exactly the cases it passes in every trial. If the baselines ever passed different cases, each model would be tested against each, six tests in all.",
-      "size": 3,
-      "correction": "Holm over the 3 tests"
+      "tests": "Each model's all_trials verdict per case against each scripted baseline: the reference agent (0 of 28 at seed 2026) and portfolio (6 of 28). The two baselines pass different cases, so each model is tested against each, six tests in all. Exact two-sided McNemar on the 28 paired cases. Against the reference agent, a model's discordant cases are exactly the cases it passes in every trial; against portfolio, they are the cases one of the two passes and the other does not. If the two baselines ever passed the same cases, each model would be tested once against both, three tests in all.",
+      "size": 6,
+      "correction": "Holm over the 6 tests"
     },
     "between_models": {
       "tests": "Every two models, all_trials verdict per case, exact two-sided McNemar.",
@@ -50,14 +50,14 @@
     "alpha": 0.05,
     "max_share_errors": 0.05
   },
-  "decision_rule": "A model is said to differ from the scripted baselines, or from another model, only when the Holm-adjusted p of that test is below alpha. Anything else is reported as no difference found, not as equivalence.",
-  "power_note": "Holm over 3 tests, step down: the model with the smallest p needs 7 discordant cases in one direction and none in the other (2 * 0.5^7 * 3 = 0.047); the second needs 7 (2 * 0.5^7 * 2 = 0.031) and the third 6 (2 * 0.5^6 = 0.031), each only once the steps before it have passed. Against baselines at 0, that means passing at least 7 of the 28 cases in all three trials, or 6 for the third model once the other two have passed. Between two models the same counts apply: 7 cases one way and none the other for the first step. Smaller differences will read as no difference found.",
+  "decision_rule": "A model is said to differ from a scripted baseline, or from another model, only when the Holm-adjusted p of that test is below alpha. Beating portfolio is the claim that matters: beating the reference agent alone says only that the model does better than a rule that passes nothing. Anything else is reported as no difference found, not as equivalence.",
+  "power_note": "Holm over 6 tests, step down: the test with the smallest p needs 8 discordant cases in one direction and none in the other (2 * 0.5^8 * 6 = 0.047); the six steps need 8, 8, 8, 7, 7 and 6 (multipliers 6, 5, 4, 3, 2, 1), each only once the steps before it have passed. Against the reference agent at 0, the first step means passing at least 8 of the 28 cases in all three trials. Against portfolio at 6, it means 8 cases gained and none lost: passing all 6 of portfolio's cases and 8 more, at least 14 of the 28 in all three trials; a model needs 11 gains when it loses one of portfolio's cases, and 13 when it loses two. Between two models, Holm over 3 tests on its own: 7 cases one way and none the other for the first step, then 7, then 6. Smaller differences will read as no difference found.",
   "cost": "python scripts/model_run.py --estimate --prereg docs/prereg/model-run-2.json prices the run at $8.82 (Haiku 5.5 $0.14, Sonnet 5.5 $2.89, Opus 5.5 $5.78) at 2.5 characters per token plus 700 tokens per request and 3,000 output tokens per call, none of it checked against the API. The ceiling, max_tokens of output on both attempts of every case, is $44.24. The cap for the run is $20; a run that reaches it stops, is incomplete, and makes no claim.",
   "withheld_when": [
     "any setting above differs from the run (split, models, trials, seed, effort, max_tokens, max_attempts, prompt, grader version, dataset version, or which scripted rule is best)",
     "the run is incomplete: the spending cap or a rejected request stopped it before every model finished every trial",
     "more than max_share_errors of a model's cases ended in a request error"
   ],
-  "not_a_claim": "That no scripted shortcut passes a hard split case is not evidence that the split separates models. Only this run can show that, and a null result here is reported as a null.",
+  "not_a_claim": "That the 42 rules used while building the split score 0 is not evidence that the split separates models, and nor is portfolio's 6 of 28. Only this run can show that, and a null result here is reported as a null.",
   "not_registered": "Scores (citation precision and recall, retrieval recall, faithfulness), per-mode pass rates, and any comparison not listed above are exploratory."
 }

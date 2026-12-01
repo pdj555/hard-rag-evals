@@ -271,9 +271,11 @@ def scripted_rules(split: str = S.DEFAULT_SPLIT) -> tuple:
     """The scripted rules a split's best baseline is chosen from. On the core
     split, the copy-one-document agents, as model-run-1 registered. On the
     hard split, every scripted agent but the reference: the surface agents,
-    the trick agents and the rules written against the hard split."""
+    the trick agents, the rules written while building the split (all score
+    0) and the rules an independent reviewer wrote after it was frozen, whose
+    combination, portfolio, scores 6 of 28."""
     if split == "hard":
-        return (*gamers.GAMERS, *gamers.HARD_PROBES)
+        return (*gamers.GAMERS, *gamers.HARD_PROBES, *gamers.REVIEW_PROBES_3)
     return gamers.SURFACE
 
 
