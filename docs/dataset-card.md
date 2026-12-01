@@ -1,0 +1,9 @@
+# Dataset card note: the hard split
+
+For the Hugging Face dataset page. The copy published there holds only the core 42 cases and predates the canary and the version fields; the hard split has not been uploaded.
+
+- Config `hard`, file `hard/cases.jsonl`, written by `python scripts/export_dataset.py OUT_DIR --split hard`. 28 rows, one per case, with the same fields as the core file plus `split`. Every row carries the canary, grader version 1.4.0 and its own dataset version, `fd70656c59afc23f4e5cba589576a8bcbb04b14b3eb13a6c5023b651abd0eaa9`. The core file, `cases.jsonl`, keeps dataset version `343cfc03b4b0607a16bd8082e28980b06f76952370a208084c1bbfcf820a48a6`.
+- Cases: 7 multi-hop, 7 computation, 8 temporal, 6 abstention traps, all fictional. Each row's `reference_answer` passes its case.
+- Built so that no scripted shortcut in the repository passes a case: the 16 scripted agents that predate the split and 13 rules written against it score 0 of 28 in fixture order and under seeds 0 to 19. That says nothing yet about whether the split separates models; [model-run-2.json](prereg/model-run-2.json) preregisters the run that would.
+- Use: score an agent with `hard-rag-evals grade answers.jsonl --split hard`. Compare results only at the same grader version, dataset version and shuffle seed, and never across splits.
+- Limits: one author wrote the cases, the gates, the reference answers and the rules they were tested against. The numeric gate accepts any number in an answer within tolerance, so on 13 of the 22 answerable cases an answer that sprays arithmetic over the right documents states the number, and only the choice of citations decides those cases. An abstention must cite the two documents that undo the tempting figures; a model that also cites a forbidden document to explain why it is wrong fails.

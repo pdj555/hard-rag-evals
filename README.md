@@ -46,13 +46,24 @@ python examples/grader_attacks.py
 python -m pytest
 ```
 
-The test suite is 366 tests with the `mcp` and `models` extras installed. `hard-rag-evals` is also a command: `hard-rag-evals grade answers.jsonl --json` grades answers from any agent, and `hard-rag-evals mcp` serves the cases over MCP and grades one submission of all 42 answers, returning one overall count; exact commands and exit codes are in [AGENTS.md](AGENTS.md). `python scripts/export_dataset.py OUT_DIR` writes the cases, each with its reference answer, as the JSON Lines file published on Hugging Face. The copy on Hugging Face predates the canary and the version fields and has not been exported again.
+The test suite is 532 tests with the `mcp` and `models` extras installed. `hard-rag-evals` is also a command: `hard-rag-evals grade answers.jsonl --json` grades answers from any agent, and `hard-rag-evals mcp` serves the cases over MCP and grades one submission of all 42 answers, returning one overall count; exact commands and exit codes are in [AGENTS.md](AGENTS.md). `python scripts/export_dataset.py OUT_DIR` writes the cases, each with its reference answer, as the JSON Lines file published on Hugging Face. The copy on Hugging Face predates the canary and the version fields and has not been exported again.
 
 Every result, report, and exported row records a grader version, a dataset version, and the shuffle seed. The dataset version is the sha256 of the cases as built at run time: fixture content plus the ids, tiers, modes, and budgets set in code. Two results are comparable only when all three match.
 
 ## Running a model
 
 This model run is staged only and has not been run. `python scripts/model_run.py --estimate` prices three Claude models at 3 trials each at $12.88 by an estimate meant to be high and not yet checked against the API, with no call made. The `model-run` workflow makes the run under a hard dollar cap, starts only by hand, and checks the result against [docs/prereg/model-run-1.json](docs/prereg/model-run-1.json); the command is in [AGENTS.md](AGENTS.md).
+
+## The hard split
+
+The 42 cases above cannot separate a strong model from a cheap trick, so 28 more cases sit beside them as a separate split, with their own dataset version, public ids starting `h-`, and their own flag: `hard-rag-evals run --agent reference --split hard`. The 42 core cases and their dataset version are unchanged.
+
+- 7 multi-hop, 7 computation, 8 temporal and 6 abstention traps. Each answerable case needs two or more documents combined into a number that appears in no document. Each trap offers two figures that look like the answer, each undone by a different document, and the abstention must cite both.
+- Every hand-written answer passes, 28 of 28, and breaking any single gate of any answer fails its case.
+- The 16 scripted agents already in the repo (reference, fabricating, the nine trick agents, the five copy-one-document agents) score 0 of 28 in fixture order and under each of seeds 0 to 19. So do 13 rules written against this split, among them copying the two highest-overlap documents, citing everything the budget allows, spraying every sum, difference, product, ratio and percent change of the cited numbers, and abstaining while citing the documents with the most shared words, the fewest, or words like "not" and "correction". A test fails if any of them passes a case.
+- The numeric gate still passes any answer that holds the number. The arithmetic spray over everything the budget allows states the right number on 13 of the 22 answerable cases. Only its citations stop it there.
+- No scripted shortcut passing is not the same as separating models. Only a paid run can show that, and it has not been made. [docs/prereg/model-run-2.json](docs/prereg/model-run-2.json) preregisters it: paired McNemar against the reference agent and the best scripted rule, both at 0, Holm over 6 tests, so a model must pass at least 8 of 28 cases in all three trials to differ from them. The estimate for Haiku, Sonnet and Opus 5.5 at 3 trials is $8.59, ceiling $43.78, under a $20 cap.
+- One author wrote the cases, the gates, the gold answers and the rules they were tested against.
 
 ## What the grader does not check
 

@@ -16,7 +16,7 @@ Python 3.13 or newer. The package has no runtime dependencies. `dev` adds pytest
 python -m pytest
 ```
 
-Run it before saying a change is done. It takes a few seconds and makes no network or model calls. There is no linter configured in this repository.
+Run it before saying a change is done. It takes a few seconds and makes no network or model calls. Lint with `python -m ruff check .`; CI runs both.
 
 After changing the grader, a fixture, or an agent, regenerate the committed example reports and read the diff:
 
@@ -31,13 +31,16 @@ python examples/grader_attacks.py
 hard-rag-evals list --json                         # every case, public view: opaque id, tier, question
 hard-rag-evals show c-03854abeb347 --json          # one case: question, documents, budget
 hard-rag-evals run --agent reference --json        # run a built-in agent and grade it
+hard-rag-evals run --agent reference --split hard --json   # the same on the 28-case hard split
 hard-rag-evals grade answers.jsonl --json          # grade answers from any agent
 hard-rag-evals schema                              # JSON Schema for all --json output
 hard-rag-evals mcp                                 # MCP server on stdio, for an agent under test
 hard-rag-evals --version                           # package, grader and dataset versions
 ```
 
-`python -m hard_rag_evals` is the same command. Built-in agents for `run --agent`: `reference`, `fabricating`, `hedger`, `cite-everything`, `always-abstain`, `number-spray`, `total-guess`, `mean-guess`, `sum-minus-largest`, `query-echo`, `budget-smuggler`, `first-document`, `overlap-document`, `greatest-id-document`, `newest-document`, `shortest-document`.
+`python -m hard_rag_evals` is the same command. Built-in agents for `run --agent`: `reference`, `fabricating`, `hedger`, `cite-everything`, `always-abstain`, `number-spray`, `total-guess`, `mean-guess`, `sum-minus-largest`, `query-echo`, `budget-smuggler`, `first-document`, `overlap-document`, `greatest-id-document`, `newest-document`, `shortest-document`, and the 13 rules written against the hard split: `top-two-overlap`, `newest-two`, `spray-top-two`, `cite-budget`, `spray-budget`, `abstain-cite-top`, `abstain-cite-budget`, `abstain-cite-bottom`, `abstain-cite-cues`, `spray-source`, `longest-document`, `oldest-document`, `least-id-document`.
+
+`list`, `run` and `grade` take `--split core` (the 42 cases, the default) or `--split hard` (the hard split: 28 cases, public ids starting `h-`, its own dataset version). `show` takes a public id from either. Exit 0 means every case of the chosen split was graded and passed.
 
 `run` and `show` shuffle each case's documents with seed 2026 and record the seed. `--shuffle-seed N` picks another. `--fixture-order` keeps the order in the fixture, which lists a required document first in 33 of 39 cases; use it only to reproduce that leak. Flags cannot be abbreviated.
 
@@ -71,8 +74,8 @@ Output failures:
 
 MCP tools on the default server:
 
-- `list_cases(difficulty?)` and `get_case(case_id)`: the public view. `get_case` takes public ids only and lists documents shuffled with seed 2026.
-- `grade_submission(answers)`: grades a submission that answers all 42 cases and returns one overall count with an interval. No per-tier split, nothing about a single case. A submission that leaves a case out is refused. A server process grades one submission, and concurrent calls do not get around that.
+- `list_cases(difficulty?, split?)` and `get_case(case_id)`: the public view, of the core split unless `split` is `hard`. `get_case` takes public ids only and lists documents shuffled with seed 2026.
+- `grade_submission(answers, split?)`: grades a submission that answers every case of the split, all 42 core cases unless `split` is `hard`, and returns one overall count with an interval. No per-tier split, nothing about a single case. A submission that leaves a case out is refused. A server process grades one submission per split, and concurrent calls do not get around that.
 
 `hard-rag-evals mcp --dev` adds `grade_answer(case_id, text, citations?, abstained?, retrieved_ids?)`, which returns one case's gates and notes, shows descriptive ids and modes, and lifts the one-submission limit. Called case by case, it hands out the answer key. A score from a `--dev` server is not a valid result, because that server can hand out the answer key case by case.
 
@@ -86,6 +89,15 @@ gh workflow run model-run.yml -f max_usd=20 -f models=claude-haiku-5-5,claude-so
 The second command spends money and is the owner's to start. It is `workflow_dispatch` only and reads the `ANTHROPIC_API_KEY` repository secret. The same run locally is `python scripts/model_run.py --max-usd 20 --out OUT_DIR --prereg docs/prereg/model-run-1.json`.
 
 The estimate for the three models at 3 trials is $12.88: $0.21 for Haiku 5.5, $4.22 for Sonnet 5.5, $8.44 for Opus 5.5, at list prices. It assumes 2.5 characters per token plus 700 tokens per request for input, 3,000 output tokens per call, and one attempt per case. None of those figures has been checked against the API, because no call has been made. The ceiling, `max_tokens` of output on both attempts of every case, is $65.66. The workflow's default cap is $20, above the estimate and below the ceiling; a run that reaches its cap stops, is marked incomplete and makes no claim.
+
+The hard split has its own run, checked against `docs/prereg/model-run-2.json`, which names the split, so `--prereg` alone selects it:
+
+```bash
+python scripts/model_run.py --estimate --prereg docs/prereg/model-run-2.json    # no calls, no key
+gh workflow run model-run.yml -f split=hard -f max_usd=20 -f models=claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5 -f trials=3
+```
+
+Its estimate at 3 trials is $8.59: $0.14 for Haiku 5.5, $2.82 for Sonnet 5.5, $5.63 for Opus 5.5, on the same unchecked assumptions; the ceiling is $43.78, and the cap is $20. Its system prompt, `hard_rag_evals/prompts/model_agent_system_hard.txt`, differs from the core prompt in one line: an abstention cites the documents it rests on. All 28 hard cases hold more documents than their budget, so the budget binds only what a model reports.
 
 - The cap is checked before every request: a request is sent only if the spend so far plus the most that request can cost fits under `--max-usd`. Spend is measured from the usage the API returns.
 - Each model answers all 42 cases in every trial from the public view, shuffled with seed 2026, with one `submit_answer` tool call. The prompt is `hard_rag_evals/prompts/model_agent_system.txt`; effort is pinned to medium; temperature is not sent.
@@ -102,6 +114,7 @@ The estimate for the three models at 3 trials is $12.88: $0.21 for Haiku 5.5, $4
 - Never show an agent documents in fixture order by default. `run_suite`, `show` and `get_case` shuffle; keep it that way.
 - Every fixture carries the canary under `"canary"`; a fixture without it does not load.
 - The public view (`list`, `show`, `list_cases`, `get_case`, `report.public_case`) must never expose a case's failure mode, descriptive id, gates, gold ids or expected answer. The default MCP server must never return anything about a single case's grade. `tests/test_mcp.py` and `tests/test_cli.py` pin both.
+- The hard split has its own pin, `EXPECTED_HARD_DATASET_VERSION`, checked by `tests/test_hard_split.py`, which also fails if any scripted agent or rule in `gamers.py` passes a hard case under 20 seeds, if a gold answer fails, or if a gate on a case decides nothing. A new cheap rule goes in `HARD_PROBES`; one that passes a case is kept and its score reported in `README.md`. Never edit the core fixtures to make room for the hard split.
 - `tests/test_gamers.py`, `tests/test_gates.py`, `tests/test_stats.py` and `tests/test_order.py` pin exact counts. If a change moves one, update the pin and the number in `README.md` and `docs/` in the same commit, from what the code prints.
 - Removing or renaming a field of the `--json` output bumps `SCHEMA_VERSION` in `hard_rag_evals/report.py` and updates the schema file. Adding a field updates the schema only.
 - No model calls, API keys or network access anywhere in the tests, the CLI or the grader. `hard_rag_evals/model_agent.py` is the one module that can reach a model, and only through a client it is handed; `scripts/model_run.py` builds that client, and only without `--estimate`.

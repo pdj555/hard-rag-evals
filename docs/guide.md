@@ -80,7 +80,7 @@ The intervals are wide because the suite is small: 0 of 5 brutal cases still all
 pip install -e .
 python examples/demo.py             # reference and fabricating agents, by tier
 python examples/grader_attacks.py   # the gamers against the checks, and the order leak
-python -m pytest                    # 332 tests with the mcp extra, 86 of them gold answers passing and breaking
+python -m pytest                    # 532 tests with the mcp and models extras
 ```
 
 ## Adding a case
