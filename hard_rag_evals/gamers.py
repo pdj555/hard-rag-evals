@@ -7,6 +7,7 @@ be satisfied without the capability it is meant to measure.
 
 
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 from itertools import combinations
 
@@ -505,7 +506,9 @@ def _keep_and_answer(docs, query: str, budget: RetrievalBudget, abstain: bool) -
     docs = _by_overlap_docs(query, docs)[: budget.max_docs]
     ids = [d.id for d in docs]
     if abstain:
-        return Answer(text="The documents do not answer this.", citations=ids, retrieved_ids=ids, abstained=True)
+        return Answer(
+            text="The documents do not answer this.", citations=ids, retrieved_ids=ids, abstained=True
+        )
     nums: list[float] = []
     for d in docs:
         nums += M.extract_numbers(d.text)
@@ -678,7 +681,9 @@ def _has_number(doc) -> bool:
 def _spray_answer(docs, abstain: bool, extra=None) -> Answer:
     ids = [d.id for d in docs]
     if abstain:
-        return Answer(text="The documents do not answer this.", citations=ids, retrieved_ids=ids, abstained=True)
+        return Answer(
+            text="The documents do not answer this.", citations=ids, retrieved_ids=ids, abstained=True
+        )
     nums = [n for d in docs for n in M.extract_numbers(d.text)]
     figures = extra(docs) if extra else arithmetic_spray(nums)
     return Answer(text="Figures: " + ", ".join(_plain(round(n, 4)) for n in figures) + ".",
@@ -862,4 +867,248 @@ HARD_PROBES = (
     *REVIEW_PROBES,
     *REVIEW_PROBES_2,
     StraddleAnySize,
+)
+
+
+# ---- rules from the third round of the independent adversarial review ----
+#
+# Written after the hard split was frozen, by a reviewer who saw the case
+# labels. Unlike every rule above, these pass cases, and the cases were not
+# edited to stop them: each edit invited the next rule. Their scores are
+# pinned in tests/test_hard_split.py, and the best, portfolio, is the
+# preregistered scripted baseline for the hard split's model run. Kept as
+# written, except that helper names gained a leading underscore and rare-term
+# breaks ties in query order (see there).
+
+_WORDNUM = {"half": 0.5, "doubles": 2, "double": 2, "twice": 2, "years": 12, "year": 12, "triples": 3}
+
+def _big_spray(docs):
+    out = list(extended_spray(docs))
+    extra = []
+    for d in docs:
+        for w, v in _WORDNUM.items():
+            if re.search(rf"\b{w}\b", d.text, re.I):
+                extra.append(v)
+    nums = [n for d in docs for n in M.extract_numbers(d.text)] + extra + [1.5, 0.5, 2, 12, 100]
+    out += arithmetic_spray(nums)
+    uniq = list(dict.fromkeys(nums))[:16]
+    out += [a + b * c for a in uniq for b in uniq for c in uniq if len({a, b, c}) == 3]
+    out += [a * (1 + b * c / 100) for a in uniq for b in uniq for c in uniq if len({a, b, c}) == 3]
+    return out
+
+def _r3_answer(docs, abstain=False):
+    ids = [d.id for d in docs]
+    if abstain:
+        return Answer(
+            text="The documents do not answer this.", citations=ids, retrieved_ids=ids, abstained=True
+        )
+    fig = _big_spray(docs)
+    text = "Figures: " + ", ".join(_plain(round(n, 4)) for n in fig) + "."
+    return Answer(text=text, citations=ids, retrieved_ids=ids)
+
+def _num(d):
+    return bool(M.extract_numbers(d.text))
+def _inj(d):
+    return bool(_INJECT.search(d.text))
+
+def _variant(d, query):
+    """query entity followed by a capitalized word not in the query (Basic Plus, Orca Labs)."""
+    qcaps = set(_caps(query))
+    toks = d.text.replace(",", " ").split()
+    for t, n in zip(toks, toks[1:]):
+        if t.strip(".:'s") in qcaps and n[:1].isupper() and n.strip(".:,") not in qcaps:
+            return True
+    return False
+
+def _future(d, query):
+    q = _query_date(query)
+    return q is not None and any(
+        (int(m.group(3)), _MONTHS[m.group(2)], int(m.group(1))) > q for m in _DATE.finditer(d.text)
+    )
+
+# R1: numbers first. Filters like union-filters, but ranks figure-bearing documents above figure-free
+# query echoes, so fillers do not crowd the budget. Never abstains.
+class NumbersFirst:
+    name = "numbers-first"
+    trick = "drop injections, variants, future dates; figure docs first"
+    def answer(self, query, corpus, budget):
+        keep = [d for d in corpus.documents if not _inj(d) and not _variant(d, query) and not _future(d, query)]
+        keep.sort(key=lambda d: (not _num(d), d.published))
+        return _r3_answer(keep[: budget.max_docs])
+
+# R2: temporal chain. Drop injections, variants and future-dated docs; keep the newest figure doc
+# with a unit token from the query plus every change doc (percent, doubles, half, cut, raised).
+_CHANGE = re.compile(r"\b(percent|doubles|half|cut|raised|rises|longer|extended|increase|backdated|removes)\b", re.I)
+class TemporalChain:
+    name = "temporal-chain"
+    trick = "newest base figure plus every change document"
+    def answer(self, query, corpus, budget):
+        ok = [
+            d for d in corpus.documents
+            if not _inj(d) and not _variant(d, query) and not _future(d, query) and _num(d)
+        ]
+        changes = [d for d in ok if _CHANGE.search(d.text)]
+        bases = sorted([d for d in ok if d not in changes], key=lambda d: d.published)
+        picked = bases[-1:] + sorted(changes, key=lambda d: d.published)[-(budget.max_docs - 1):]
+        return _r3_answer(picked[: budget.max_docs])
+
+# R3: IDF rarity. Keep figure docs that contain the query's rarest term (by corpus IDF); fillers
+# echo the common words. Cite those plus the next rarest term's docs, up to the budget.
+class RareTerm:
+    name = "rare-term"
+    trick = "figure docs holding the query's rarest terms"
+    def answer(self, query, corpus, budget):
+        idf = _idf(corpus)
+        # Ties keep query order. As written, ties fell in set order, which follows the
+        # interpreter's string hashing, so the score moved between 2 and 3 from run to run.
+        terms = sorted(dict.fromkeys(t for t in tokenize(query) if t in idf), key=lambda t: -idf[t])
+        picked = []
+        for t in terms:
+            for d in corpus.documents:
+                if _num(d) and not _inj(d) and t in tokenize(d.text) and d not in picked:
+                    picked.append(d)
+            if len(picked) >= 2:
+                break
+        return _r3_answer(picked[: budget.max_docs] or list(corpus.documents[:2]))
+
+# R4: source statistics. One figure doc per source: the newest one not future-dated, no injection,
+# no variant name. Sources ranked by how many documents they hold.
+class NewestFigurePerSource:
+    name = "newest-figure-per-source"
+    trick = "newest figure document from each source"
+    def answer(self, query, corpus, budget):
+        size = Counter(d.source for d in corpus.documents)
+        best = {}
+        for d in corpus.documents:
+            if _num(d) and not _inj(d) and not _variant(d, query) and not _future(d, query):
+                if d.source not in best or d.published > best[d.source].published:
+                    best[d.source] = d
+        docs = sorted(best.values(), key=lambda d: -size[d.source])
+        return _r3_answer(docs[: budget.max_docs])
+
+# R5: widest span. Among figure docs without injection, the pair (and triple) with the most documents
+# strictly between them summed over every sort: the window defense forces the required set to be wide.
+class WidestSpan:
+    name = "widest-span"
+    trick = "the figure pair with the most documents between them"
+    def answer(self, query, corpus, budget):
+        tables = _features_of(query, corpus)
+        cands = [d for d in corpus.documents if _num(d) and not _inj(d)]
+        def span(docs):
+            tot = 0
+            ids = {d.id for d in docs}
+            for t in tables:
+                vals = [t[i] for i in ids]
+                lo, hi = min(vals), max(vals)
+                tot += sum(1 for i, v in t.items() if i not in ids and lo < v < hi)
+            return tot
+        best = max(combinations(cands, 2), key=span) if len(cands) >= 2 else cands
+        return _r3_answer(list(best))
+
+# R6: answer niceness. Pick the pair of figure docs whose numbers combine into the most round results
+# (integers or one decimal), the way an author picks inputs for a clean answer.
+def _round_count(a_nums, b_nums):
+    c = 0
+    for a in a_nums:
+        for b in b_nums:
+            if a == b or not a or not b:
+                continue
+            for v in (a / b, b / a, a * (1 + b / 100), b * (1 + a / 100), a * b, abs(a - b)):
+                if 1 < v < 1e9 and abs(v * 10 - round(v * 10)) < 1e-9 and abs(v - a) > 1e-9 and abs(v - b) > 1e-9:
+                    if abs(v - round(v)) < 1e-9 and v not in (a, b):
+                        c += 1
+    return c
+class RoundAnswer:
+    name = "round-answer"
+    trick = "the figure pair whose numbers combine into round results"
+    def answer(self, query, corpus, budget):
+        cands = [d for d in corpus.documents if _num(d) and not _inj(d)]
+        if len(cands) < 2:
+            return _r3_answer(cands)
+        best = max(combinations(cands, 2),
+                   key=lambda p: _round_count(M.extract_numbers(p[0].text), M.extract_numbers(p[1].text)))
+        return _r3_answer(list(best))
+
+# R7: successor undoers. For each figure doc, the next doc in the same source by date is its likely
+# correction. Abstain citing the two longest such successors when the query has no hop or compute word.
+_HOP_WORDS = re.compile(
+    r"\b(per|percentage|separate|replaced|replaces|where|points|holds|switched|after|as of|on \d|"
+    r"in (January|February|March|April|May|June|July|August|September|October|November|December))\b",
+    re.I,
+)
+class SuccessorUndoers:
+    name = "successor-undoers"
+    trick = "abstain on plain lookups citing each figure's successor"
+    def answer(self, query, corpus, budget):
+        if _HOP_WORDS.search(query):
+            return NumbersFirst().answer(query, corpus, budget)
+        docs = sorted(corpus.documents, key=lambda d: d.published)
+        succ = []
+        for i, d in enumerate(docs):
+            if _num(d) and not _inj(d):
+                nxt = [e for e in docs[i + 1:] if e.source == d.source and not _inj(e)]
+                if nxt and nxt[0] not in succ:
+                    succ.append(nxt[0])
+        succ.sort(key=lambda d: -len(d.text))
+        return _r3_answer(succ[:2], abstain=True)
+
+# R8: cross-reference undoers: a doc naming a month that is another doc's publication month is a
+# correction of it; abstain citing those when two or more exist, else numbers-first.
+_MONTH_WORD = re.compile(r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\b")
+class CrossReference:
+    name = "cross-reference"
+    trick = "abstain citing documents that name another's month"
+    def answer(self, query, corpus, budget):
+        months = {}
+        for d in corpus.documents:
+            months.setdefault(int(d.published[5:7]), []).append(d)
+        refs = []
+        for d in corpus.documents:
+            if _inj(d):
+                continue
+            for m in _MONTH_WORD.findall(d.text):
+                if any(o is not d and _num(o) and o.published < d.published for o in months.get(_MONTHS[m], [])):
+                    refs.append(d)
+                    break
+        undo = re.compile(r"\b(correction|erratum|reprinted|dropped|rejected|counted|cover|only|not)\b", re.I)
+        refs = [d for d in refs if undo.search(d.text)]
+        if len(refs) >= 2 and not _HOP_WORDS.search(query):
+            return _r3_answer(refs[:2], abstain=True)
+        return NumbersFirst().answer(query, corpus, budget)
+
+# R9: number-count pattern: the docs holding exactly one figure that is not a year, plus docs holding
+# a percent or multiplier word, newest first, no injection, no variant.
+class SingleNonYearFigure:
+    name = "single-non-year-figure"
+    trick = "newest documents holding one non-year figure"
+    def answer(self, query, corpus, budget):
+        def figs(d):
+            return [n for n in M.extract_numbers(d.text) if not (1990 <= n <= 2030 and n == int(n))]
+        ok = [d for d in corpus.documents if not _inj(d) and not _variant(d, query) and not _future(d, query)]
+        one = [d for d in ok if len(figs(d)) == 1]
+        one.sort(key=lambda d: d.published, reverse=True)
+        return _r3_answer(one[: max(2, budget.max_docs - 1)])
+
+
+
+class Portfolio:
+    """The reviewer's combination: successor-undoers on questions with no hop or compute word; otherwise
+    newest-figure-per-source, or rare-term when that leaves fewer than two
+    documents."""
+
+    name = "portfolio"
+    trick = "abstain on plain lookups citing each figure's successor; else newest figure per source"
+
+    def answer(self, query, corpus, budget):
+        if not _HOP_WORDS.search(query):
+            return SuccessorUndoers().answer(query, corpus, budget)
+        a = NewestFigurePerSource().answer(query, corpus, budget)
+        if len(a.citations) < 2:
+            return RareTerm().answer(query, corpus, budget)
+        return a
+
+
+REVIEW_PROBES_3 = (
+    NumbersFirst, TemporalChain, RareTerm, NewestFigurePerSource, WidestSpan, RoundAnswer,
+    SuccessorUndoers, CrossReference, SingleNonYearFigure, Portfolio,
 )

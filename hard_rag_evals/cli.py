@@ -45,7 +45,7 @@ from pathlib import Path
 from . import report as R
 from . import splits as S
 from .failure_modes import DATASET_VERSION
-from .gamers import GAMERS, HARD_PROBES, Fabricator
+from .gamers import GAMERS, HARD_PROBES, REVIEW_PROBES_3, Fabricator
 from .hard_split import HARD_DATASET_VERSION
 from .provenance import GRADER_VERSION
 from .reference_agent import ReferenceAgent
@@ -69,6 +69,7 @@ AGENTS = {
     "fabricating": Fabricator,
     **{g.name: g for g in GAMERS},
     **{g.name: g for g in HARD_PROBES},
+    **{g.name: g for g in REVIEW_PROBES_3},
 }
 MODES = tuple(dict.fromkeys(c.mode for c in S.every_case()))
 

@@ -235,6 +235,9 @@ def test_every_built_in_agent_is_runnable_by_name(capsys):
         "drop-len-extremes", "combined", "straddle", "straddle-numbers", "straddle-ext",
         "newest-per-source", "one-number-each", "modifier-plus-base", "numberless-undoers",
         "straddle-any-size",
+        # rules from its third round, written after the split was frozen
+        "numbers-first", "temporal-chain", "rare-term", "newest-figure-per-source", "widest-span",
+        "round-answer", "successor-undoers", "cross-reference", "single-non-year-figure", "portfolio",
     }
     for name in cli.AGENTS:
         code, doc = run_json(capsys, "run", "--agent", name, "--difficulty", "easy")

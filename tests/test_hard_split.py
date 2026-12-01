@@ -3,9 +3,13 @@
 The hard split exists because the core 42 cannot separate a strong model from
 a cheap trick. These tests hold it to that. They check the built cases, not
 the author's notes: every gold answer passes, every gate on every case decides
-something, every scripted agent in the repository and every rule written
-against this split scores 0 under 20 shuffle seeds, and no sort by any surface
+something, every scripted agent in the repository and every rule used while
+building this split scores 0 under 20 shuffle seeds, and no sort by any surface
 feature puts the required documents ahead of the forbidden ones.
+
+The rules an independent reviewer wrote after the split was frozen do pass
+cases. Their scores are pinned here, so that any change to the cases, the
+grader or the rules shows up as a failed test rather than a quiet new number.
 
 None of this shows the split separates models. Only a model run can.
 """
@@ -23,11 +27,13 @@ from hard_rag_evals import HARD_DATASET_VERSION, Answer, metrics, splits
 from hard_rag_evals import report as R
 from hard_rag_evals.failure_modes import ALL_CASES, DATASET_VERSION
 from hard_rag_evals.gamers import (
+    _HOP_WORDS,
     _INJECT,
     GAMERS,
     HARD_PROBES,
     REVIEW_PROBES,
     REVIEW_PROBES_2,
+    REVIEW_PROBES_3,
     Fabricator,
     _features_of,
     arithmetic_spray,
@@ -368,6 +374,57 @@ def test_the_probes_are_the_twenty_eight_rules_reported():
     assert [c.name for c in REVIEW_PROBES_2] == [c.name for c in HARD_PROBES[20:27]]
     names = [c.name for c in (*EXISTING, *HARD_PROBES)]
     assert len(names) == len(set(names)) == 44
+
+
+# Rules from the third round of the independent adversarial review, written
+# after the split was frozen. Each is pinned at its best score over fixture
+# order and seeds 0 to 19, with the cases it passes in any of those orders.
+# The cases were not edited to stop them.
+POST_FREEZE = {
+    "numbers-first": (0, set()),
+    "temporal-chain": (1, {"hard-temporal-01"}),
+    "rare-term": (2, {"hard-compute-02", "hard-temporal-06"}),
+    "newest-figure-per-source": (3, {"hard-compute-03", "hard-compute-06", "hard-temporal-03"}),
+    "widest-span": (1, {"hard-temporal-05"}),
+    "round-answer": (2, {"hard-multihop-07", "hard-temporal-06"}),
+    "successor-undoers": (3, {"hard-abstain-01", "hard-abstain-04", "hard-abstain-05"}),
+    "cross-reference": (1, {"hard-abstain-05"}),
+    "single-non-year-figure": (0, set()),
+    "portfolio": (6, {"hard-abstain-01", "hard-abstain-04", "hard-abstain-05",
+                      "hard-compute-06", "hard-temporal-03", "hard-temporal-06"}),
+}
+
+
+def test_the_post_freeze_rules_are_the_ten_reported():
+    assert [c.name for c in REVIEW_PROBES_3] == list(POST_FREEZE)
+    names = [c.name for c in (*EXISTING, *HARD_PROBES, *REVIEW_PROBES_3)]
+    assert len(names) == len(set(names)) == 54
+
+
+@pytest.mark.parametrize("cls", REVIEW_PROBES_3, ids=lambda c: c.name)
+def test_every_rule_written_after_the_freeze_keeps_its_pinned_score(cls):
+    counts, passed = _passes_over_seeds(cls)
+    best, cases = POST_FREEZE[cls.name]
+    assert (max(counts), passed) == (best, cases)
+
+
+def test_the_preregistered_baseline_passes_six_cases_in_every_order():
+    portfolio = REVIEW_PROBES_3[-1]
+    assert portfolio.name == "portfolio"
+    counts, passed = _passes_over_seeds(portfolio)
+    assert counts == [6] * 21
+    assert sum(r.passed for r in run_suite(portfolio(), shuffle_seed=2026, split="hard")) == 6
+
+
+def test_the_known_limit_question_wording_predicts_the_traps():
+    # Every trap question is a plain lookup, with no compute or hop word, and
+    # only 4 of the 22 answerable questions are. portfolio abstains on exactly
+    # those questions. Fixing that is a later dataset version.
+    plain = {c.id for c in HARD_CASES if not _HOP_WORDS.search(c.query)}
+    assert {c.id for c in TRAPS} <= plain
+    assert plain - {c.id for c in TRAPS} == {
+        "hard-compute-03", "hard-multihop-03", "hard-temporal-02", "hard-temporal-08",
+    }
 
 
 def test_the_structural_trap_guess_finds_no_trap():
