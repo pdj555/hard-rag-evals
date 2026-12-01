@@ -498,8 +498,16 @@ def summarize(record: dict, per_model: dict[str, dict], prereg: dict | None) -> 
     for s in per_model.values():
         s.pop("_strict", None)
 
+    # When the two baselines pass exactly the same cases, a test against one is
+    # the same test against the other: run it once per model, so Holm corrects
+    # over the tests that differ and not over copies.
+    same = base["reference"] == base["best_surface"]
     primary = []
     for model, verdict in strict.items():
+        if same:
+            primary.append(_paired(model, f"reference and {base['best_surface_name']}",
+                                   base["reference"], verdict))
+            continue
         primary.append(_paired(model, "reference", base["reference"], verdict))
         primary.append(_paired(model, base["best_surface_name"], base["best_surface"], verdict))
     between = [_paired(b, a, strict[a], strict[b]) for a, b in combinations(strict, 2)]

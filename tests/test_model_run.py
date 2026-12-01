@@ -507,32 +507,36 @@ def test_the_hard_split_preregistration_matches_the_code_it_registers():
     base = MR.baselines(DEFAULT_SHUFFLE_SEED, "hard")
     assert sum(base["reference"].values()) == sum(base["best_surface"].values()) == 0
     assert base["best_surface_name"] == "abstain-cite-bottom"
-    assert len(MR.scripted_rules("hard")) == 27
+    assert len(MR.scripted_rules("hard")) == 34
     actual = MR.run_settings(list(MR.DEFAULT_MODELS), 3, DEFAULT_SHUFFLE_SEED,
                              base["best_surface_name"], "hard")
     assert MR.deviations(prereg, actual) == []
     assert prereg["settings"]["prompt_sha256"] == MA.prompt_sha256("hard") != MA.prompt_sha256()
-    assert prereg["comparisons"]["primary"]["size"] == 2 * len(MR.DEFAULT_MODELS)
+    # The two baselines pass the same cases, so each model is tested once.
+    assert base["reference"] == base["best_surface"]
+    assert prereg["comparisons"]["primary"]["size"] == len(MR.DEFAULT_MODELS)
 
 
-def test_the_hard_split_prompt_differs_from_the_core_prompt_in_the_abstention_line_only():
+def test_the_hard_split_prompt_differs_from_the_core_prompt_in_the_citation_lines_only():
     core, hard = MA.system_prompt().splitlines(), MA.system_prompt("hard").splitlines()
     changed = [(a, b) for a, b in zip(core, hard) if a != b]
-    assert len(core) == len(hard) and len(changed) == 1
-    assert changed[0][0].startswith("- abstained:") and "cite nothing" in changed[0][0]
-    assert "cite the documents that conclusion rests on" in changed[0][1]
+    assert len(core) == len(hard) and len(changed) == 2
+    assert changed[0][0].startswith("- citations:") and "Do not cite a document you set aside" in changed[0][1]
+    assert changed[1][0].startswith("- abstained:") and "cite nothing" in changed[1][0]
+    assert "cite the documents that show why" in changed[1][1]
 
 
-def test_the_power_note_states_the_smallest_significant_discordant_counts():
-    def smallest(family):
+def test_the_power_note_states_the_discordant_counts_holm_needs_at_each_step():
+    def needed(tests_left):
         k = 1
-        while stats.mcnemar_exact(k, 0) * family >= 0.05:
+        while stats.mcnemar_exact(k, 0) * tests_left >= 0.05:
             k += 1
         return k
 
-    assert (smallest(6), smallest(3)) == (8, 7)
+    assert [needed(n) for n in (3, 2, 1)] == [7, 7, 6]
     note = MR.load_prereg(PREREG_2)["power_note"]
-    assert "8 discordant cases" in note and "at least 7 discordant cases" in note
+    assert "needs 7 discordant cases" in note and "the second needs 7" in note and "the third 6" in note
+    assert "at least 7 of the 28 cases in all three trials" in note
 
 
 def test_a_preregistered_hard_split_run_on_gold_answers_makes_claims(tmp_path):
@@ -546,7 +550,10 @@ def test_a_preregistered_hard_split_run_on_gold_answers_makes_claims(tmp_path):
     assert summary["budget_bound_cases"] == 28
     for row in summary["per_model"].values():
         assert row["all_trials"]["passed"] == row["all_trials"]["total"] == 28
-    for row in summary["comparisons"]["primary"]:
+    primary = summary["comparisons"]["primary"]
+    assert len(primary) == 3
+    for row in primary:
+        assert row["against"] == "reference and abstain-cite-bottom"
         assert (row["gained"], row["lost"], row["n"]) == (28, 0, 28) and row["p_holm"] < 0.05
     assert "Hard split." in MR.render_summary(summary)
     assert "reference 0/28" in MR.render_summary(summary)
@@ -571,10 +578,10 @@ def test_the_hard_split_estimate_and_its_ceiling(tmp_path, capsys):
     assert est["split"] == "hard" and est["cases"] == 28
     assert [r["calls"] for r in est["rows"]] == [84, 84, 84]
     assert {r["model"]: round(r["usd"], 2) for r in est["rows"]} == {
-        HAIKU: 0.14, SONNET: 2.82, OPUS: 5.63,
+        HAIKU: 0.14, SONNET: 2.84, OPUS: 5.68,
     }
-    assert (est["total_usd"], est["total_ceiling_usd"]) == (8.59, 43.78)
+    assert (est["total_usd"], est["total_ceiling_usd"]) == (8.67, 43.94)
     cost = MR.load_prereg(PREREG_2)["cost"]
-    assert "$8.59" in cost and "$43.78" in cost and "$20" in cost
+    assert "$8.67" in cost and "$43.94" in cost and "$20" in cost
     assert est["total_usd"] < 20 < est["total_ceiling_usd"]
     assert "hard split: 28 cases x 3 trials" in capsys.readouterr().out

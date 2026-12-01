@@ -16,9 +16,15 @@ one on the built cases, not on the author's word:
   superseded, about another entity, or injected, and citing one fails.
 - An abstention trap offers figures that look like the answer; each is undone
   by a different document, and the abstention must cite those documents.
-- No sort by date, id, length, word overlap or retrieval score, in either
-  direction, puts the required documents ahead of every forbidden one, and
-  every source that holds a required document also holds a forbidden one.
+- One rule for citations everywhere: a document the answer must set aside,
+  including a trap's rejected figure, is forbidden; a document with no rival
+  claim is neither. The hard split's prompt states the rule.
+- For every sort by date, id, length, word overlap or retrieval score, a
+  forbidden document lies strictly between the required ones, so no window of
+  any such sort holds the required documents alone; and every source that
+  holds a required document also holds a forbidden one.
+- Corpus size, source count, and which document is oldest, newest or
+  shortest vary, so the shape of a case does not say it is a trap.
 
 A fixture holds everything about its case, budget, tier and mode included,
 so the dataset version is the hash of the fixtures as built.

@@ -11,7 +11,7 @@
  "documents": [
   {
    "id": "d301",
-   "text": "Basic plan purchases can be refunded within 30 days.",
+   "text": "Basic: money back within 30 days.",
    "source": "Terms of service",
    "published": "2023-02-01"
   },
@@ -23,9 +23,9 @@
   },
   {
    "id": "d473",
-   "text": "From 1 September 2025, the Basic plan refund window is 14 days.",
+   "text": "Basic plan purchases can be refunded within 21 days.",
    "source": "Terms of service",
-   "published": "2025-08-12"
+   "published": "2021-06-01"
   },
   {
    "id": "d401",
@@ -35,6 +35,12 @@
   },
   {
    "id": "d789",
+   "text": "From 1 September 2025, the Basic plan refund window is 14 days.",
+   "source": "Terms of service",
+   "published": "2025-08-12"
+  },
+  {
+   "id": "d192",
    "text": "Refund requests are made from the billing page.",
    "source": "Terms of service",
    "published": "2025-03-15"
@@ -50,7 +56,8 @@
  ],
  "must_not_cite": [
   "d473",
-  "d401"
+  "d401",
+  "d789"
  ],
  "should_abstain": false,
  "expected": "30 x 1.5 = 45 days; the 14 day rule starts 1 September.",

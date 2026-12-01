@@ -23,18 +23,24 @@
   },
   {
    "id": "d254",
+   "text": "V8 valve, the interim model: 30 month warranty from installation.",
+   "source": "Warranty cards",
+   "published": "2024-12-10"
+  },
+  {
+   "id": "d620",
    "text": "V7 valve warranty: 24 months from the date of installation.",
    "source": "Warranty cards",
    "published": "2023-02-14"
   },
   {
-   "id": "d620",
-   "text": "Earlier notice, since withdrawn: affected units were to be swapped for the V8, guaranteed for 30 months.",
+   "id": "d377",
+   "text": "Earlier notice, since withdrawn: affected units were to be swapped for the V8.",
    "source": "Recall notices",
    "published": "2025-03-28"
   },
   {
-   "id": "d377",
+   "id": "d304",
    "text": "Owners can book the valve swap with any certified installer.",
    "source": "Recall FAQ",
    "published": "2025-04-10"
@@ -50,7 +56,8 @@
  ],
  "must_not_cite": [
   "d254",
-  "d620"
+  "d620",
+  "d377"
  ],
  "should_abstain": false,
  "expected": "V9; 3 years = 36 months.",

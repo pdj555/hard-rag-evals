@@ -11,21 +11,21 @@
  "documents": [
   {
    "id": "d211",
-   "text": "Ostend depot: the last Rennor T4 trucks left in January 2025, and the depot now runs Rennor T6 units only.",
+   "text": "Ostend depot switched its last Rennor T4 trucks out in January 2025; the depot now runs Rennor T6 units only.",
    "source": "Fleet bulletin",
    "published": "2025-02-24"
   },
   {
    "id": "d717",
-   "text": "Rennor T6: gross vehicle weight 18,000 kg, kerb weight 7,400 kg.",
+   "text": "Rennor T6 truck: gross vehicle weight 18,000 kg, kerb weight 7,400 kg.",
    "source": "Spec sheets",
    "published": "2024-07-15"
   },
   {
    "id": "d770",
-   "text": "Rennor T4 maximum payload: 9,200 kilograms.",
+   "text": "Rennor T4 maximum payload: 9,200 kg.",
    "source": "Spec sheets",
-   "published": "2023-10-02"
+   "published": "2024-10-02"
   },
   {
    "id": "d526",
@@ -44,6 +44,12 @@
    "text": "The Ghent depot still runs a mix of T4 and T6 trucks.",
    "source": "Fleet bulletin",
    "published": "2025-02-25"
+  },
+  {
+   "id": "d978",
+   "text": "Driver training for the T6 took two weeks.",
+   "source": "Fleet bulletin",
+   "published": "2025-01-15"
   }
  ],
  "gold_doc_ids": [

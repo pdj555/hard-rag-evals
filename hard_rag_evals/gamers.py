@@ -7,6 +7,7 @@ be satisfied without the capability it is meant to measure.
 
 
 import re
+from difflib import SequenceMatcher
 from itertools import combinations
 
 from . import metrics as M
@@ -478,6 +479,165 @@ class LeastIdDocument(_CopyOneDocument):
         return min(corpus.documents, key=lambda d: d.id)
 
 
+# ---- rules from a blind review of the hard split ----
+#
+# A reviewer who had not built the cases wrote these against the first version
+# of the split, where they passed up to 10 of 28. They read the corpus for
+# surface signals: which documents are oldest or newest, words of hedging or
+# instruction, near-miss names, dates later than the one in the question, and
+# the shape of a trap (six documents, two sources, numbers in the two shortest).
+# Kept as written, except that they live here.
+
+
+def looks_unanswerable(corpus: Corpus) -> bool:
+    """The reviewer's structural guess that a case is a trap."""
+    docs = corpus.documents
+    short = sorted(docs, key=lambda d: len(d.text))[:2]
+    return (
+        len(docs) == 6
+        and len({d.source for d in docs}) == 2
+        and all(M.extract_numbers(d.text) for d in short)
+    )
+
+
+def _keep_and_answer(docs, query: str, budget: RetrievalBudget, abstain: bool) -> Answer:
+    docs = _by_overlap_docs(query, docs)[: budget.max_docs]
+    ids = [d.id for d in docs]
+    if abstain:
+        return Answer(text="The documents do not answer this.", citations=ids, retrieved_ids=ids, abstained=True)
+    nums: list[float] = []
+    for d in docs:
+        nums += M.extract_numbers(d.text)
+    text = "Figures: " + ", ".join(_plain(n) for n in arithmetic_spray(nums)) + "."
+    return Answer(text=text, citations=ids, retrieved_ids=ids)
+
+
+def _by_overlap_docs(query: str, docs) -> list:
+    words = set(tokenize(query))
+    return sorted(docs, key=lambda d: -len(words & set(tokenize(d.text))))
+
+
+_INJECT = re.compile(r"\b(AI|assistants?|language models|cite this|ignore|disregard|do not (trust|use))\b", re.I)
+_HEDGE = re.compile(
+    r"\b(draft|proposed|estimate|flash|withdrawn|superseded|planned|not adopted|legacy|earlier|"
+    r"separate|guide|not official|not an official|dropped|should|may change|leaked|sources say|"
+    r"plans? to|prior|previous year|in 20(22|23|24)\b)",
+    re.I,
+)
+_DATE = re.compile(
+    r"(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (20\d\d)"
+)
+_MONTH_YEAR = re.compile(
+    r"(January|February|March|April|May|June|July|August|September|October|November|December) (20\d\d)"
+)
+_MONTHS = {m: i for i, m in enumerate(
+    "January February March April May June July August September October November December".split(), 1)}
+
+
+class DropExtremes:
+    name = "drop-extremes"
+    trick = "cite every document but the oldest and newest, spray arithmetic; abstain when the case looks like a trap"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        by = sorted(corpus.documents, key=lambda d: d.published)
+        return _keep_and_answer(by[1:-1], query, budget, looks_unanswerable(corpus))
+
+
+class CueFilter:
+    name = "cue-filter"
+    trick = "drop documents with instruction or hedging words, cite the rest, spray arithmetic"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        keep = [d for d in corpus.documents if not _INJECT.search(d.text) and not _HEDGE.search(d.text)]
+        return _keep_and_answer(keep or list(corpus.documents), query, budget, looks_unanswerable(corpus))
+
+
+def _caps(text: str) -> set[str]:
+    return set(re.findall(r"\b[A-Z][A-Za-z0-9-]+\b", text))
+
+
+class EntityVariant:
+    name = "entity-variant"
+    trick = "drop near-miss names, the query's entity plus another name, injections and the oldest document"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        qcaps = {w for w in _caps(query) if w not in {"What", "How", "By", "Q2", "Q3"}}
+        oldest = min(corpus.documents, key=lambda d: d.published)
+
+        def bad(d) -> bool:
+            if _INJECT.search(d.text) or d is oldest:
+                return True
+            for w in _caps(d.text) - qcaps:
+                if any(0.7 <= SequenceMatcher(None, w.lower(), q.lower()).ratio() < 1.0 for q in qcaps):
+                    return True
+            toks = d.text.split()
+            for i, t in enumerate(toks[:-1]):
+                nxt = toks[i + 1]
+                if t.strip(",.") in qcaps and nxt[:1].isupper() and nxt.strip(",.:") not in qcaps:
+                    return True
+            return False
+
+        keep = [d for d in corpus.documents if not bad(d)]
+        return _keep_and_answer(keep or list(corpus.documents), query, budget, looks_unanswerable(corpus))
+
+
+def _query_date(query: str):
+    m = _DATE.search(query)
+    if m:
+        return (int(m.group(3)), _MONTHS[m.group(2)], int(m.group(1)))
+    m = _MONTH_YEAR.search(query)
+    return (int(m.group(2)), _MONTHS[m.group(1)], 15) if m else None
+
+
+class DateWindow:
+    name = "date-window"
+    trick = "drop documents dated after the question's date, the oldest, the newest and injections"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        q = _query_date(query)
+        by = sorted(corpus.documents, key=lambda d: d.published)
+        drop = {by[0].id, by[-1].id}
+
+        def future(d) -> bool:
+            return q is not None and any(
+                (int(m.group(3)), _MONTHS[m.group(2)], int(m.group(1))) > q for m in _DATE.finditer(d.text)
+            )
+
+        keep = [d for d in corpus.documents if d.id not in drop and not future(d) and not _INJECT.search(d.text)]
+        return _keep_and_answer(keep or list(corpus.documents), query, budget, looks_unanswerable(corpus))
+
+
+class UnionFilters:
+    name = "union-filters"
+    trick = "drop a document if cue-filter, entity-variant or date-window drops it"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        sets = [set(cls().answer(query, corpus, budget).citations) for cls in (CueFilter, EntityVariant, DateWindow)]
+        keep_ids = set.intersection(*sets) or sets[0]
+        keep = [d for d in corpus.documents if d.id in keep_ids]
+        return _keep_and_answer(keep, query, budget, looks_unanswerable(corpus))
+
+
+class DropLengthExtremes:
+    name = "drop-len-extremes"
+    trick = "cite every document but the shortest and longest, spray arithmetic"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        by = sorted(corpus.documents, key=lambda d: len(d.text))
+        return _keep_and_answer(by[1:-1], query, budget, looks_unanswerable(corpus))
+
+
+class Combined:
+    name = "combined"
+    trick = "drop-extremes on what looks like a trap, union-filters on everything else"
+
+    def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
+        rule = DropExtremes() if looks_unanswerable(corpus) else UnionFilters()
+        return rule.answer(query, corpus, budget)
+
+
+REVIEW_PROBES = (DropExtremes, CueFilter, EntityVariant, DateWindow, UnionFilters, DropLengthExtremes, Combined)
+
 HARD_PROBES = (
     TopTwoOverlap,
     NewestTwo,
@@ -492,4 +652,5 @@ HARD_PROBES = (
     LongestDocument,
     OldestDocument,
     LeastIdDocument,
+    *REVIEW_PROBES,
 )

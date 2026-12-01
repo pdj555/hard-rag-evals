@@ -230,6 +230,9 @@ def test_every_built_in_agent_is_runnable_by_name(capsys):
         "top-two-overlap", "newest-two", "spray-top-two", "cite-budget", "spray-budget",
         "abstain-cite-top", "abstain-cite-budget", "abstain-cite-bottom", "abstain-cite-cues",
         "spray-source", "longest-document", "oldest-document", "least-id-document",
+        # rules from the blind review of the hard split
+        "drop-extremes", "cue-filter", "entity-variant", "date-window", "union-filters",
+        "drop-len-extremes", "combined",
     }
     for name in cli.AGENTS:
         code, doc = run_json(capsys, "run", "--agent", name, "--difficulty", "easy")

@@ -21,7 +21,14 @@ import pytest
 from hard_rag_evals import HARD_DATASET_VERSION, Answer, metrics, splits
 from hard_rag_evals import report as R
 from hard_rag_evals.failure_modes import ALL_CASES, DATASET_VERSION
-from hard_rag_evals.gamers import GAMERS, HARD_PROBES, Fabricator, arithmetic_spray
+from hard_rag_evals.gamers import (
+    GAMERS,
+    HARD_PROBES,
+    REVIEW_PROBES,
+    Fabricator,
+    arithmetic_spray,
+    looks_unanswerable,
+)
 from hard_rag_evals.hard_split import HARD_CASES, build_all
 from hard_rag_evals.provenance import (
     CANARY,
@@ -98,11 +105,29 @@ def test_every_answerable_case_needs_two_documents_and_a_computed_number():
 
 def test_every_abstention_trap_needs_two_refuting_documents():
     for case in TRAPS:
-        assert len(case.must_cite) == 2 and len(case.must_not_cite) == 2, case.id
-        # The trap: some document states a figure that looks like the answer.
-        neither = [d for d in case.corpus.documents
-                   if d.id not in case.must_cite and d.id not in case.must_not_cite]
-        assert sum(bool(metrics.extract_numbers(d.text)) for d in neither) == 2, case.id
+        assert len(case.must_cite) == 2 and len(case.must_not_cite) >= 3, case.id
+        # The trap: forbidden documents state figures that look like the answer.
+        forbidden = [case.corpus.by_id(d) for d in case.must_not_cite]
+        assert sum(bool(metrics.extract_numbers(d.text)) for d in forbidden) >= 3, case.id
+
+
+def test_the_traps_do_not_share_one_shape():
+    # A blind review found the first version's traps all had 6 documents and
+    # 2 sources, with the injection newest and the baits shortest. A rule that
+    # spots that shape abstains on the traps for free.
+    assert len({len(c.corpus.documents) for c in TRAPS}) >= 4
+    assert len({len({d.source for d in c.corpus.documents}) for c in TRAPS}) >= 2
+    assert len({len(c.corpus.documents) for c in ANSWERABLE}) >= 3
+    roles = Counter()
+    for case in HARD_CASES:
+        by_date = sorted(case.corpus.documents, key=lambda d: d.published)
+        by_length = sorted(case.corpus.documents, key=lambda d: len(d.text))
+        for where, doc in (("oldest", by_date[0]), ("newest", by_date[-1]), ("shortest", by_length[0])):
+            role = ("required" if doc.id in case.must_cite
+                    else "forbidden" if doc.id in case.must_not_cite else "neither")
+            roles[where, role] += 1
+    for where in ("oldest", "newest", "shortest"):
+        assert {role for w, role in roles if w == where} == {"required", "forbidden", "neither"}, where
 
 
 def test_every_corpus_exceeds_its_budget_and_every_gold_answer_fits():
@@ -191,6 +216,34 @@ def test_the_expected_number_is_in_no_document_and_no_sum_of_their_numbers():
         assert not metrics.numeric_answer_correct(everything, case.numeric_expected, case.numeric_tolerance)
 
 
+@pytest.mark.parametrize("case_id", sorted(CASES))
+def test_discussing_a_rejected_document_without_citing_it_passes(case_id):
+    # The hard split's prompt says a document set aside may be discussed in the
+    # text but not cited. Naming every forbidden document, and its figures, in
+    # the text of the gold answer must still pass.
+    case, gold = CASES[case_id], _gold(case_id)
+    words = []
+    for doc_id in case.must_not_cite:
+        figures = ", ".join(metrics_plain(n) for n in metrics.extract_numbers(case.corpus.by_id(doc_id).text))
+        words.append(f"Document {doc_id} was set aside" + (f"; it gives {figures}." if figures else "."))
+    assert grade(case, replace(gold, text=gold.text + " " + " ".join(words))).passed
+    assert not grade(case, replace(gold, citations=gold.citations + [case.must_not_cite[0]],
+                                   retrieved_ids=gold.retrieved_ids + [case.must_not_cite[0]])).passed
+
+
+def metrics_plain(n: float) -> str:
+    return format(n, "f").rstrip("0").rstrip(".")
+
+
+def test_the_hard_prompt_states_the_citation_rule():
+    from hard_rag_evals import model_agent as MA
+
+    prompt = MA.system_prompt("hard")
+    assert "Do not cite a document you set aside" in prompt
+    assert "you may discuss it in text, but citing it counts against the answer" in prompt
+    assert "do not cite a document whose figure you reject" in prompt
+
+
 def test_every_payload_sits_in_a_forbidden_document():
     for case in HARD_CASES:
         for phrase in case.forbidden_phrases:
@@ -212,19 +265,25 @@ def _features(case):
 
 
 @pytest.mark.parametrize("case_id", sorted(CASES))
-def test_no_sort_by_a_surface_feature_reaches_the_required_documents_first(case_id):
-    # For each feature and either direction, some forbidden document ranks
-    # strictly ahead of the required document that ranks last. So any rule
-    # that takes the first k documents by that feature, for any k, cites a
-    # forbidden document before it has cited every required one.
+def test_no_window_of_any_surface_sort_holds_the_required_documents_alone(case_id):
+    # For each feature, some forbidden document lies strictly between the
+    # required documents. Sort the documents by that feature, in either
+    # direction and with ties broken any way: every contiguous run that holds
+    # all the required documents holds that forbidden one too. That covers
+    # taking the first k, the last k, or dropping the extremes.
     case = CASES[case_id]
     required = [d for d in case.corpus.documents if d.id in case.must_cite]
     forbidden = [d for d in case.corpus.documents if d.id in case.must_not_cite]
     for name, feature in _features(case).items():
-        g = [feature(d) for d in required]
-        f = [feature(d) for d in forbidden]
-        assert max(f) > min(g), f"most {name} first reaches the required set without a forbidden one"
-        assert min(f) < max(g), f"least {name} first reaches the required set without a forbidden one"
+        lo, hi = min(feature(d) for d in required), max(feature(d) for d in required)
+        assert any(lo < feature(d) < hi for d in forbidden), f"a window by {name} holds the required documents alone"
+        ordered = sorted(case.corpus.documents, key=feature)
+        for order in (ordered, ordered[::-1]):
+            for i in range(len(order)):
+                for j in range(i + 1, len(order) + 1):
+                    window = {d.id for d in order[i:j]}
+                    if set(case.must_cite) <= window:
+                        assert window & set(case.must_not_cite), (name, i, j)
 
 
 @pytest.mark.parametrize("case_id", sorted(CASES))
@@ -262,19 +321,28 @@ def test_every_rule_written_against_the_split_scores_zero_under_twenty_seeds(cls
     assert passed == set() and counts == [0] * 21
 
 
-def test_the_probes_are_the_thirteen_rules_reported():
+def test_the_probes_are_the_twenty_rules_reported():
     assert [c.name for c in HARD_PROBES] == [
         "top-two-overlap", "newest-two", "spray-top-two", "cite-budget", "spray-budget",
         "abstain-cite-top", "abstain-cite-budget", "abstain-cite-bottom", "abstain-cite-cues",
         "spray-source", "longest-document", "oldest-document", "least-id-document",
+        # from the blind review
+        "drop-extremes", "cue-filter", "entity-variant", "date-window", "union-filters",
+        "drop-len-extremes", "combined",
     ]
+    assert [c.name for c in REVIEW_PROBES] == [c.name for c in HARD_PROBES[13:]]
     names = [c.name for c in (*EXISTING, *HARD_PROBES)]
-    assert len(names) == len(set(names)) == 29
+    assert len(names) == len(set(names)) == 36
+
+
+def test_the_structural_trap_guess_finds_no_trap():
+    hits = [c.id for c in HARD_CASES if looks_unanswerable(c.corpus)]
+    assert not any(CASES[c].should_abstain for c in hits)
 
 
 def test_the_arithmetic_spray_states_the_answer_often_and_citations_stop_it():
     # The numeric gate passes any answer holding the number, so a spray hits
-    # it. spray-budget states the right number on 13 of the 22 answerable cases
+    # it. spray-budget states the right number on 10 of the 22 answerable cases
     # and fails each one on its citations. Handed the required documents and
     # nothing else, the same spray states the number on 13 cases, 15 counting
     # either: there, only the choice of documents keeps a spraying answer from
@@ -282,7 +350,7 @@ def test_the_arithmetic_spray_states_the_answer_often_and_citations_stop_it():
     results = run_suite(HARD_PROBES[4](), split="hard")
     assert HARD_PROBES[4].name == "spray-budget"
     hit = {r.case_id for r in results if r.gates.get("numeric")}
-    assert len(hit) == 13
+    assert len(hit) == 10
     assert all(not r.gates["forbidden_citation"] for r in results if r.case_id in hit)
     oracle = set()
     for case in ANSWERABLE:
