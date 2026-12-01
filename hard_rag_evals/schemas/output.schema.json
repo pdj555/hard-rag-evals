@@ -130,7 +130,7 @@
         "id": {
           "description": "Opaque public id of a case: a stable hash of its descriptive id.",
           "type": "string",
-          "pattern": "^c-[0-9a-f]{12}$"
+          "pattern": "^[ch]-[0-9a-f]{12}$"
         },
         "mode": {
           "description": "Failure mode. Present only in the dev view.",
@@ -199,7 +199,7 @@
         "id": {
           "description": "Opaque public id of a case: a stable hash of its descriptive id.",
           "type": "string",
-          "pattern": "^c-[0-9a-f]{12}$"
+          "pattern": "^[ch]-[0-9a-f]{12}$"
         },
         "mode": {
           "description": "Failure mode. Present only in the dev view.",
@@ -398,7 +398,7 @@
         "public_id": {
           "description": "Opaque public id of a case: a stable hash of its descriptive id.",
           "type": "string",
-          "pattern": "^c-[0-9a-f]{12}$"
+          "pattern": "^[ch]-[0-9a-f]{12}$"
         },
         "shuffle_seed": {
           "description": "Seed the documents were shuffled with before the agent saw them; null for fixture order; \"n/a\" when the answers were supplied from outside and no order was presented.",
@@ -621,6 +621,7 @@
           "additionalProperties": false,
           "required": [
             "source",
+            "split",
             "difficulty",
             "modes",
             "shuffle_seed",
@@ -632,6 +633,13 @@
               "enum": [
                 "built_in_agent",
                 "answers_file"
+              ]
+            },
+            "split": {
+              "description": "The split run or graded against: core, the 42 cases, or hard, the hard split.",
+              "enum": [
+                "core",
+                "hard"
               ]
             },
             "difficulty": {

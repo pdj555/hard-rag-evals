@@ -19,6 +19,14 @@ on:
         description: "Times each model answers every case"
         required: true
         default: "3"
+      split:
+        description: "core: the 42 cases, checked against model-run-1; hard: the hard split, checked against model-run-2"
+        required: true
+        default: "core"
+        type: choice
+        options:
+          - core
+          - hard
 
 permissions:
   contents: read
@@ -37,15 +45,25 @@ jobs:
         with:
           python-version: "3.14"
       - run: python -m pip install -e '.[models]'
+      - name: Pick the preregistration for the split
+        env:
+          SPLIT: ${{ inputs.split }}
+        run: |
+          case "$SPLIT" in
+            core) echo "PREREG=docs/prereg/model-run-1.json" >> "$GITHUB_ENV" ;;
+            hard) echo "PREREG=docs/prereg/model-run-2.json" >> "$GITHUB_ENV" ;;
+            *) echo "::error::unknown split $SPLIT"; exit 1 ;;
+          esac
       - name: Price the run (no calls)
         env:
           MAX_USD: ${{ inputs.max_usd }}
           MODELS: ${{ inputs.models }}
           TRIALS: ${{ inputs.trials }}
+          SPLIT: ${{ inputs.split }}
         run: |
-          python scripts/model_run.py --estimate \
+          python scripts/model_run.py --estimate --split "$SPLIT" \
             --models "$MODELS" --trials "$TRIALS" --max-usd "$MAX_USD" \
-            --prereg docs/prereg/model-run-1.json --out "$RUNNER_TEMP/model-run" | tee estimate.txt
+            --prereg "$PREREG" --out "$RUNNER_TEMP/model-run" | tee estimate.txt
           if grep -q "ABOVE THE CAP" estimate.txt; then
             echo "::warning::The estimate is above max_usd. The run will stop at the cap, be marked incomplete, and make no claim."
           fi
@@ -63,10 +81,11 @@ jobs:
           MAX_USD: ${{ inputs.max_usd }}
           MODELS: ${{ inputs.models }}
           TRIALS: ${{ inputs.trials }}
+          SPLIT: ${{ inputs.split }}
         run: |
-          python scripts/model_run.py \
+          python scripts/model_run.py --split "$SPLIT" \
             --models "$MODELS" --trials "$TRIALS" --max-usd "$MAX_USD" \
-            --prereg docs/prereg/model-run-1.json --out "$RUNNER_TEMP/model-run"
+            --prereg "$PREREG" --out "$RUNNER_TEMP/model-run"
       # Answers, per-case reports, call logs and the summary, kept 90 days.
       # The repository holds no run output; numbers reach the docs by hand,
       # in a pull request.
@@ -74,7 +93,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: model-run-${{ github.run_id }}
+          name: model-run-${{ inputs.split }}-${{ github.run_id }}
           path: ${{ runner.temp }}/model-run
           if-no-files-found: ignore
       - name: Show the summary

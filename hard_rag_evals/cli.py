@@ -7,6 +7,9 @@
     hard-rag-evals schema                    the JSON Schema of --json output
     hard-rag-evals mcp                       serve the suite over MCP on stdio
 
+run, grade and list take --split: core, the 42 cases (the default), or hard,
+the separate hard split. show takes a public id from either.
+
 list and show print the public view: opaque case ids, no failure mode. Pass
 --dev to see descriptive ids and modes. run and grade are for the person
 running the eval: their reports name every case and every failed gate, so an
@@ -19,8 +22,8 @@ fixture, which usually puts a required document first.
 With --json each command prints exactly one JSON document on stdout that
 validates against the schema. Exit codes:
 
-    0  the command worked, all 42 cases were graded, and all passed
-    1  the command worked, and a graded case failed or fewer than 42 were graded
+    0  the command worked, every case of the split was graded, and all passed
+    1  the command worked, and a graded case failed or not every case was graded
     2  usage error: bad arguments, unknown case, malformed input
     3  internal error (a bug in this package), or the output could not be
        written (disk full, stdout closed or invalid)
@@ -40,8 +43,10 @@ from importlib import metadata
 from pathlib import Path
 
 from . import report as R
-from .failure_modes import ALL_CASES, DATASET_VERSION
-from .gamers import GAMERS, Fabricator
+from . import splits as S
+from .failure_modes import DATASET_VERSION
+from .gamers import GAMERS, HARD_PROBES, REVIEW_PROBES_3, Fabricator
+from .hard_split import HARD_DATASET_VERSION
 from .provenance import GRADER_VERSION
 from .reference_agent import ReferenceAgent
 from .runner import (
@@ -63,8 +68,10 @@ AGENTS = {
     "reference": ReferenceAgent,
     "fabricating": Fabricator,
     **{g.name: g for g in GAMERS},
+    **{g.name: g for g in HARD_PROBES},
+    **{g.name: g for g in REVIEW_PROBES_3},
 }
-MODES = tuple(dict.fromkeys(c.mode for c in ALL_CASES))
+MODES = tuple(dict.fromkeys(c.mode for c in S.every_case()))
 
 
 def version_line() -> str:
@@ -74,7 +81,10 @@ def version_line() -> str:
         package = metadata.version("hard-rag-evals")
     except metadata.PackageNotFoundError:
         package = "unknown (not installed)"
-    return f"hard-rag-evals {package}\ngrader {GRADER_VERSION}\ndataset {DATASET_VERSION}"
+    return (
+        f"hard-rag-evals {package}\ngrader {GRADER_VERSION}\ndataset {DATASET_VERSION}\n"
+        f"dataset (hard split) {HARD_DATASET_VERSION}"
+    )
 
 
 class OutputError(Exception):
@@ -155,8 +165,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="hard-rag-evals",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Deterministic failure mode evals for agents that answer from documents.",
-        epilog="Exit codes: 0 ok and all 42 cases graded and passed, 1 a case failed or the "
-        "run was partial, "
+        epilog="Exit codes: 0 ok and every case of the split graded and passed, 1 a case failed "
+        "or the run was partial, "
         "2 usage error, 3 internal error or output could not be written.",
     )
     parser.add_argument("--version", action="version", version=version_line())
@@ -167,6 +177,10 @@ def build_parser() -> argparse.ArgumentParser:
                        help="keep only this tier; repeat for several")
         p.add_argument("--mode", action="append", choices=MODES,
                        help="keep only this failure mode; repeat for several")
+
+    def add_split(p):
+        p.add_argument("--split", choices=S.SPLITS, default=S.DEFAULT_SPLIT,
+                       help="core: the 42 cases (default); hard: the separate hard split")
 
     def add_json(p):
         p.add_argument("--json", action="store_true",
@@ -187,6 +201,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("list", help="list the cases (public view: opaque ids, no failure mode)")
     add_filters(p)
+    add_split(p)
     add_dev(p)
     add_json(p)
 
@@ -199,6 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("run", help="run a built-in agent on the suite and grade it")
     p.add_argument("--agent", required=True, choices=sorted(AGENTS))
     add_filters(p)
+    add_split(p)
     add_order(p)
     add_json(p)
 
@@ -212,6 +228,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="the name to put on the report (default: external)")
     p.add_argument("--allow-partial", action="store_true",
                    help="grade only the cases answered; without it a missing case is a usage error")
+    add_split(p)
     add_json(p)
 
     sub.add_parser("schema", help="print the JSON Schema that --json output validates against")
@@ -254,8 +271,8 @@ def _cmd_list(args) -> tuple[int, str]:
     if args.mode and not args.dev:
         raise R.UsageError("--mode filters by failure mode, which the public view hides; add --dev")
     cases = select_cases(tuple(args.difficulty) if args.difficulty else None,
-                         tuple(args.mode) if args.mode else None)
-    document = R.case_list_document(cases, dev=args.dev)
+                         tuple(args.mode) if args.mode else None, args.split)
+    document = R.case_list_document(cases, dev=args.dev, split=args.split)
     if args.json:
         return EXIT_OK, json.dumps(document) + "\n"
     lines = []
@@ -267,7 +284,7 @@ def _cmd_list(args) -> tuple[int, str]:
 
 def _cmd_show(args) -> tuple[int, str]:
     seed = _seed(args)
-    case = present(R.resolve_case(args.case_id, ALL_CASES, allow_descriptive=args.dev), seed)
+    case = present(R.resolve_case(args.case_id, S.every_case(), allow_descriptive=args.dev), seed)
     document = R.case_document(case, dev=args.dev, shuffle_seed=seed)
     if args.json:
         return EXIT_OK, json.dumps(document) + "\n"
@@ -294,35 +311,44 @@ def _cmd_run(args) -> tuple[int, str]:
         tuple(args.difficulty) if args.difficulty else None,
         tuple(args.mode) if args.mode else None,
         shuffle_seed=seed,
+        split=args.split,
     )
+    every = S.cases(args.split)
     config = {
         "source": "built_in_agent",
+        "split": args.split,
         "difficulty": args.difficulty,
         "modes": args.mode,
         "shuffle_seed": seed,
-        "missing_case_ids": [c.id for c in ALL_CASES if c.id not in {r.case_id for r in results}],
-        "total_cases": len(ALL_CASES),
+        "missing_case_ids": [c.id for c in every if c.id not in {r.case_id for r in results}],
+        "total_cases": len(every),
     }
     return _report(R.report_document(agent.name, results, config), results, args.json)
 
 
-def grade_answers(answers: dict, allow_partial: bool = False, allow_descriptive: bool = True):
-    """Grade answers against the suite. Keys are public ids or, when allowed,
+def grade_answers(
+    answers: dict,
+    allow_partial: bool = False,
+    allow_descriptive: bool = True,
+    split: str = S.DEFAULT_SPLIT,
+):
+    """Grade answers against one split. Keys are public ids or, when allowed,
     descriptive ids. Returns the results in suite order and the descriptive
     ids of cases left unanswered."""
+    every = S.cases(split)
     by_case: dict = {}
     for given_id, answer in answers.items():
-        case = R.resolve_case(given_id, ALL_CASES, allow_descriptive)
+        case = R.resolve_case(given_id, every, allow_descriptive)
         if case.id in by_case:
             raise R.UsageError(f"case {given_id!r} is answered more than once, under two ids")
         by_case[case.id] = answer
-    missing = [c.id for c in ALL_CASES if c.id not in by_case]
+    missing = [c.id for c in every if c.id not in by_case]
     if missing and not allow_partial:
         raise R.UsageError(
-            f"{len(missing)} of {len(ALL_CASES)} cases have no answer: {missing}. "
+            f"{len(missing)} of {len(every)} cases have no answer: {missing}. "
             "Answer every case, or pass --allow-partial to grade only those answered."
         )
-    results = [grade(c, by_case[c.id]) for c in ALL_CASES if c.id in by_case]
+    results = [grade(c, by_case[c.id]) for c in every if c.id in by_case]
     return results, missing
 
 
@@ -343,14 +369,15 @@ def _read_answers(arg: str) -> tuple[str, str]:
 def _cmd_grade(args) -> tuple[int, str]:
     text, source = _read_answers(args.answers)
     answers = R.parse_answers_jsonl(text, source)
-    results, missing = grade_answers(answers, args.allow_partial)
+    results, missing = grade_answers(answers, args.allow_partial, split=args.split)
     config = {
         "source": "answers_file",
+        "split": args.split,
         "difficulty": None,
         "modes": None,
         "shuffle_seed": "n/a",
         "missing_case_ids": missing,
-        "total_cases": len(ALL_CASES),
+        "total_cases": len(S.cases(args.split)),
     }
     return _report(R.report_document(args.agent_name, results, config), results, args.json)
 

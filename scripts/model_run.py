@@ -2,12 +2,15 @@
 
     python scripts/model_run.py --estimate                      # no calls: price the run
     python scripts/model_run.py --max-usd 10 --out OUT_DIR      # needs ANTHROPIC_API_KEY
+    python scripts/model_run.py --estimate --split hard         # the hard split instead of the core 42
 
 A real run spends money and is started by hand, normally through the
 `model-run` workflow. `--estimate` builds every request locally, estimates its
 tokens from its length and prices it; it never builds a client.
 
-Each model answers all 42 cases `--trials` times through the public view
+Each model answers every case of the split (`--split core`, the 42 cases, or
+`--split hard`; a preregistration names its split and supplies the default)
+`--trials` times through the public view
 (`hard_rag_evals/model_agent.py`). For every model and trial the run writes
 `answers-MODEL-trialN.jsonl`, the exact file `hard-rag-evals grade` takes, the
 report the grader makes of it, and `calls-MODEL-trialN.jsonl` with what each
@@ -43,7 +46,7 @@ sys.path.insert(0, str(ROOT))
 from hard_rag_evals import cli, gamers, stats  # noqa: E402
 from hard_rag_evals import model_agent as MA  # noqa: E402
 from hard_rag_evals import report as R  # noqa: E402
-from hard_rag_evals.failure_modes import ALL_CASES, DATASET_VERSION  # noqa: E402
+from hard_rag_evals import splits as S  # noqa: E402
 from hard_rag_evals.provenance import CANARY, GRADER_VERSION  # noqa: E402
 from hard_rag_evals.reference_agent import ReferenceAgent  # noqa: E402
 from hard_rag_evals.runner import (  # noqa: E402
@@ -69,6 +72,7 @@ ESTIMATE_OUTPUT_TOKENS = 3000
 CODE_FILES = (
     "hard_rag_evals/model_agent.py",
     "hard_rag_evals/prompts/model_agent_system.txt",
+    "hard_rag_evals/prompts/model_agent_system_hard.txt",
     "hard_rag_evals/runner.py",
     "hard_rag_evals/metrics.py",
     "hard_rag_evals/stats.py",
@@ -80,6 +84,9 @@ PREREG_SETTINGS = (
     "models", "trials", "shuffle_seed", "effort", "max_tokens", "max_attempts",
     "prompt_sha256", "grader_version", "dataset_version", "best_surface_heuristic",
 )
+# Settings a preregistration may leave out, with the value assumed when it
+# does. model-run-1 was written before the hard split and names no split.
+PREREG_DEFAULTS = {"split": S.DEFAULT_SPLIT}
 
 
 class UsageError(ValueError):
@@ -111,17 +118,18 @@ def commit() -> str | None:
     return out.stdout.strip() or None
 
 
-def presented(seed: int = DEFAULT_SHUFFLE_SEED) -> list[tuple[str, dict]]:
-    """(descriptive id, public view) for every case, in public order, with
-    documents shuffled by the seed. Only the public view goes to a model."""
-    return [(c.id, R.public_case(present(c, seed))) for c in R.public_order(ALL_CASES)]
+def presented(seed: int = DEFAULT_SHUFFLE_SEED, split: str = S.DEFAULT_SPLIT) -> list[tuple[str, dict]]:
+    """(descriptive id, public view) for every case of the split, in public
+    order, with documents shuffled by the seed. Only the public view goes to
+    a model."""
+    return [(c.id, R.public_case(present(c, seed))) for c in R.public_order(S.cases(split))]
 
 
-def budget_bound_ids() -> set[str]:
+def budget_bound_ids(split: str = S.DEFAULT_SPLIT) -> set[str]:
     """Cases whose corpus does not fit the retrieval budget. A model shown
     every document is not doing the retrieval task there; see README."""
     out = set()
-    for c in ALL_CASES:
+    for c in S.cases(split):
         chars = sum(len(d.text) for d in c.corpus.documents)
         if len(c.corpus.documents) > c.budget.max_docs or chars > c.budget.max_chars:
             out.add(c.id)
@@ -130,12 +138,14 @@ def budget_bound_ids() -> set[str]:
 
 # ---------------------------------------------------------------- estimate
 
-def estimate(models: list[str], trials: int, seed: int = DEFAULT_SHUFFLE_SEED) -> dict:
+def estimate(
+    models: list[str], trials: int, seed: int = DEFAULT_SHUFFLE_SEED, split: str = S.DEFAULT_SPLIT
+) -> dict:
     """What the run is expected to cost, from request lengths. No calls."""
-    cases = presented(seed)
+    cases = presented(seed, split)
     rows = []
     for model in models:
-        requests = [MA.build_request(model, public) for _, public in cases]
+        requests = [MA.build_request(model, public, split) for _, public in cases]
         tokens_in = sum(MA.estimate_input_tokens(r) for r in requests) * trials
         calls = len(requests) * trials
         usage = {"input_tokens": tokens_in, "output_tokens": calls * ESTIMATE_OUTPUT_TOKENS}
@@ -147,7 +157,7 @@ def estimate(models: list[str], trials: int, seed: int = DEFAULT_SHUFFLE_SEED) -
             "usd": round(MA.cost(usage, model), 4),
             "ceiling_usd": round(ceiling * MA.SETTINGS["max_attempts"], 4),
         })
-    largest = max(MA.estimate_input_tokens(MA.build_request(models[0], p)) for _, p in cases)
+    largest = max(MA.estimate_input_tokens(MA.build_request(models[0], p, split)) for _, p in cases)
     return {
         "kind": "model_run_estimate",
         "assumptions": {
@@ -157,6 +167,7 @@ def estimate(models: list[str], trials: int, seed: int = DEFAULT_SHUFFLE_SEED) -
             "attempts_per_case": 1,
             "ceiling": "max_tokens of output on every attempt, max_attempts attempts per case",
         },
+        "split": split,
         "cases": len(cases),
         "trials": trials,
         "shuffle_seed": seed,
@@ -171,7 +182,7 @@ def estimate(models: list[str], trials: int, seed: int = DEFAULT_SHUFFLE_SEED) -
 def render_estimate(est: dict, max_usd: float | None) -> str:
     a = est["assumptions"]
     lines = [
-        f"{est['cases']} cases x {est['trials']} trials, seed {est['shuffle_seed']}. "
+        f"{est['split']} split: {est['cases']} cases x {est['trials']} trials, seed {est['shuffle_seed']}. "
         f"Assumes {a['chars_per_token']} characters per token plus "
         f"{a['request_overhead_tokens']} tokens per request, "
         f"{a['output_tokens_per_call']} output tokens per call, one attempt per case.",
@@ -226,25 +237,28 @@ def load_prereg(path: Path) -> dict:
     return {**doc, "sha256": hashlib.sha256(raw).hexdigest(), "path": shown}
 
 
-def run_settings(models: list[str], trials: int, seed: int, best_surface: str) -> dict:
+def run_settings(
+    models: list[str], trials: int, seed: int, best_surface: str, split: str = S.DEFAULT_SPLIT
+) -> dict:
     return {
+        "split": split,
         "models": list(models),
         "trials": trials,
         "shuffle_seed": seed,
         "effort": MA.SETTINGS["effort"],
         "max_tokens": MA.SETTINGS["max_tokens"],
         "max_attempts": MA.SETTINGS["max_attempts"],
-        "prompt_sha256": MA.prompt_sha256(),
+        "prompt_sha256": MA.prompt_sha256(split),
         "grader_version": GRADER_VERSION,
-        "dataset_version": DATASET_VERSION,
+        "dataset_version": S.dataset_version(split),
         "best_surface_heuristic": best_surface,
     }
 
 
 def deviations(prereg: dict, actual: dict) -> list[dict]:
     out = []
-    for key in PREREG_SETTINGS:
-        want, got = prereg["settings"][key], actual[key]
+    for key in (*PREREG_DEFAULTS, *PREREG_SETTINGS):
+        want, got = prereg["settings"].get(key, PREREG_DEFAULTS.get(key)), actual[key]
         same = sorted(want) == sorted(got) if key == "models" else want == got
         if not same:
             out.append({"setting": key, "preregistered": want, "run": got})
@@ -253,15 +267,31 @@ def deviations(prereg: dict, actual: dict) -> list[dict]:
 
 # --------------------------------------------------------------- baselines
 
-def baselines(seed: int) -> dict:
-    """The reference agent and the best copy-one-document agent at the seed,
-    as {case id: passed}. Best is the highest pass count, ties to the name
-    that sorts first. Both are scripted; no model is involved."""
-    reference = {r.case_id: r.passed for r in run_suite(ReferenceAgent(), shuffle_seed=seed)}
+def scripted_rules(split: str = S.DEFAULT_SPLIT) -> tuple:
+    """The scripted rules a split's best baseline is chosen from. On the core
+    split, the copy-one-document agents, as model-run-1 registered. On the
+    hard split, every scripted agent but the reference: the surface agents,
+    the trick agents, the rules written while building the split (all score
+    0) and the rules an independent reviewer wrote after it was frozen, whose
+    combination, portfolio, scores 6 of 28."""
+    if split == "hard":
+        return (*gamers.GAMERS, *gamers.HARD_PROBES, *gamers.REVIEW_PROBES_3)
+    return gamers.SURFACE
+
+
+def baselines(seed: int, split: str = S.DEFAULT_SPLIT) -> dict:
+    """The reference agent and the best scripted rule at the seed, as
+    {case id: passed}. Best is the highest pass count, ties to the name that
+    sorts first. Both are scripted; no model is involved."""
+    reference = {
+        r.case_id: r.passed for r in run_suite(ReferenceAgent(), shuffle_seed=seed, split=split)
+    }
     surface = {}
-    for cls in gamers.SURFACE:
+    for cls in scripted_rules(split):
         agent = cls()
-        surface[agent.name] = {r.case_id: r.passed for r in run_suite(agent, shuffle_seed=seed)}
+        surface[agent.name] = {
+            r.case_id: r.passed for r in run_suite(agent, shuffle_seed=seed, split=split)
+        }
     best = min(surface, key=lambda name: (-sum(surface[name].values()), name))
     return {"reference": reference, "best_surface": surface[best], "best_surface_name": best}
 
@@ -323,27 +353,32 @@ def write_calls(path: Path, outcomes: list[MA.Outcome]) -> None:
     path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
 
-def grade_file(path: Path, agent_name: str, seed: int):
+def grade_file(path: Path, agent_name: str, seed: int, split: str = S.DEFAULT_SPLIT):
     """Grade an answers file the way `hard-rag-evals grade --allow-partial`
     does, from the bytes on disk. Returns the results and the report."""
     text = R.decode_utf8(path.read_bytes(), path.name)
     answers = R.parse_answers_jsonl(text, path.name)
-    results, missing = cli.grade_answers(answers, allow_partial=True, allow_descriptive=False)
+    results, missing = cli.grade_answers(
+        answers, allow_partial=True, allow_descriptive=False, split=split
+    )
     for r in results:
         r.shuffle_seed = seed
     config = {
-        "source": "answers_file", "difficulty": None, "modes": None, "shuffle_seed": seed,
-        "missing_case_ids": missing, "total_cases": len(ALL_CASES),
+        "source": "answers_file", "split": split, "difficulty": None, "modes": None,
+        "shuffle_seed": seed, "missing_case_ids": missing, "total_cases": len(S.cases(split)),
     }
     document = R.report_document(agent_name, results, config) if results else None
     return results, document
 
 
-def run_model(model: str, trials: int, client, budget: MA.Budget, seed: int, out: Path) -> list:
+def run_model(
+    model: str, trials: int, client, budget: MA.Budget, seed: int, out: Path,
+    split: str = S.DEFAULT_SPLIT,
+) -> list:
     """Every trial of one model. Returns, per trial, (outcomes, results).
     Once the cap has stopped a request nothing more is asked."""
-    agent = MA.ModelAgent(model, client, budget)
-    cases = presented(seed)
+    agent = MA.ModelAgent(model, client, budget, split)
+    cases = presented(seed, split)
     done = []
     for trial in range(1, trials + 1):
         outcomes = []
@@ -355,18 +390,19 @@ def run_model(model: str, trials: int, client, budget: MA.Budget, seed: int, out
         slug = _slug(model, trial)
         write_answers(out / f"answers-{slug}.jsonl", outcomes)
         write_calls(out / f"calls-{slug}.jsonl", outcomes)
-        results, document = grade_file(out / f"answers-{slug}.jsonl", slug, seed)
+        results, document = grade_file(out / f"answers-{slug}.jsonl", slug, seed, split)
         if document is not None:
             (out / f"report-{slug}.json").write_text(json.dumps(document) + "\n", encoding="utf-8")
         done.append((outcomes, results))
     return done
 
 
-def model_summary(trial_data: list, bound: set[str]) -> dict:
+def model_summary(trial_data: list, bound: set[str], split: str = S.DEFAULT_SPLIT) -> dict:
     """One model's numbers from its trials. A case passes a trial only when
     the model answered it and the grader passed the answer."""
-    n_cases = len(ALL_CASES)
-    by_public = {R.public_id(c.id): c for c in ALL_CASES}
+    every = S.cases(split)
+    n_cases = len(every)
+    by_public = {R.public_id(c.id): c for c in every}
     statuses = dict.fromkeys(MA.STATUSES, 0)
     tokens = dict.fromkeys(MA.USAGE_KEYS, 0)
     usd, estimated_in, attempts = 0.0, 0, 0
@@ -428,7 +464,7 @@ def model_summary(trial_data: list, bound: set[str]) -> dict:
     }
     if not complete:
         return out
-    ids = [c.id for c in ALL_CASES]
+    ids = [c.id for c in every]
     strict = {cid: all(v[cid] for v in verdicts) for cid in ids}
     loose = {cid: any(v[cid] for v in verdicts) for cid in ids}
     counts = [sum(v.values()) for v in verdicts]
@@ -441,8 +477,9 @@ def model_summary(trial_data: list, bound: set[str]) -> dict:
     }
     inside = [c for c in ids if c in bound]
     outside = [c for c in ids if c not in bound]
-    out["budget_bound"] = _rate(sum(strict[c] for c in inside), len(inside))
-    out["not_budget_bound"] = _rate(sum(strict[c] for c in outside), len(outside))
+    # Every hard split case is budget bound, so one side can be empty: None.
+    out["budget_bound"] = _rate(sum(strict[c] for c in inside), len(inside)) if inside else None
+    out["not_budget_bound"] = _rate(sum(strict[c] for c in outside), len(outside)) if outside else None
     out["gates"] = {g: row for g, row in gates.items() if row["applicable"]}
     out["by_mode"] = by_mode
     out["over_refusal"] = {
@@ -456,13 +493,23 @@ def model_summary(trial_data: list, bound: set[str]) -> dict:
 def summarize(record: dict, per_model: dict[str, dict], prereg: dict | None) -> dict:
     """The summary document. `per_model` comes from model_summary."""
     seed = record["shuffle_seed"]
-    base = baselines(seed)
+    split = record.get("split", S.DEFAULT_SPLIT)
+    n_cases = len(S.cases(split))
+    base = baselines(seed, split)
     strict = {m: s.pop("_strict") for m, s in per_model.items() if "_strict" in s}
     for s in per_model.values():
         s.pop("_strict", None)
 
+    # When the two baselines pass exactly the same cases, a test against one is
+    # the same test against the other: run it once per model, so Holm corrects
+    # over the tests that differ and not over copies.
+    same = base["reference"] == base["best_surface"]
     primary = []
     for model, verdict in strict.items():
+        if same:
+            primary.append(_paired(model, f"reference and {base['best_surface_name']}",
+                                   base["reference"], verdict))
+            continue
         primary.append(_paired(model, "reference", base["reference"], verdict))
         primary.append(_paired(model, base["best_surface_name"], base["best_surface"], verdict))
     between = [_paired(b, a, strict[a], strict[b]) for a, b in combinations(strict, 2)]
@@ -475,7 +522,7 @@ def summarize(record: dict, per_model: dict[str, dict], prereg: dict | None) -> 
         and set(per_model) == set(record["models"])
         and all(s["complete"] for s in per_model.values())
     )
-    actual = run_settings(record["models"], record["trials"], seed, base["best_surface_name"])
+    actual = run_settings(record["models"], record["trials"], seed, base["best_surface_name"], split)
     audit = None
     alpha = ALPHA_WITHOUT_PREREG
     reason = None
@@ -511,10 +558,11 @@ def summarize(record: dict, per_model: dict[str, dict], prereg: dict | None) -> 
         "kind": "model_run",
         "schema_version": SUMMARY_SCHEMA_VERSION,
         "grader_version": GRADER_VERSION,
-        "dataset_version": DATASET_VERSION,
+        "dataset_version": S.dataset_version(split),
         "canary": CANARY,
+        "split": split,
         "shuffle_seed": seed,
-        "prompt_sha256": MA.prompt_sha256(),
+        "prompt_sha256": MA.prompt_sha256(split),
         "code_sha256": code_sha256(),
         "commit": commit(),
         "models": record["models"],
@@ -531,11 +579,11 @@ def summarize(record: dict, per_model: dict[str, dict], prereg: dict | None) -> 
         "claims": {"allowed": allowed, "reason": reason, "alpha": alpha,
                    "significant": significant},
         "baselines": {
-            "reference": _rate(sum(base["reference"].values()), len(ALL_CASES)),
+            "reference": _rate(sum(base["reference"].values()), n_cases),
             "best_surface": {"agent": base["best_surface_name"],
-                             **_rate(sum(base["best_surface"].values()), len(ALL_CASES))},
+                             **_rate(sum(base["best_surface"].values()), n_cases)},
         },
-        "budget_bound_cases": len(budget_bound_ids()),
+        "budget_bound_cases": len(budget_bound_ids(split)),
         "per_model": per_model,
         "comparisons": {"primary": primary, "between_models": between},
     }
@@ -546,6 +594,7 @@ def render_summary(summary: dict) -> str:
     lines = [
         "# Model run",
         "",
+        f"{summary['split'].capitalize()} split. "
         f"Grader {summary['grader_version']}, dataset {summary['dataset_version'][:12]}, "
         f"seed {summary['shuffle_seed']}, prompt sha256 {summary['prompt_sha256'][:12]}, "
         f"{summary['trials']} trials. Spent ${summary['spent_usd']:.2f} of a "
@@ -577,8 +626,9 @@ def render_summary(summary: dict) -> str:
     b = summary["baselines"]
     lines += [
         "",
-        f"Scripted baselines at the same seed: reference {b['reference']['passed']}/42, "
-        f"{b['best_surface']['agent']} {b['best_surface']['passed']}/42.",
+        f"Scripted baselines at the same seed: reference "
+        f"{b['reference']['passed']}/{b['reference']['total']}, "
+        f"{b['best_surface']['agent']} {b['best_surface']['passed']}/{b['best_surface']['total']}.",
         "",
         "| comparison | gained | lost | p | Holm p |",
         "| ---------- | ------ | ---- | - | ------ |",
@@ -592,22 +642,26 @@ def render_summary(summary: dict) -> str:
 
 
 def run(models: list[str], trials: int, max_usd: float, out: Path, client,
-        prereg: dict | None = None, seed: int = DEFAULT_SHUFFLE_SEED) -> dict:
+        prereg: dict | None = None, seed: int = DEFAULT_SHUFFLE_SEED,
+        split: str = S.DEFAULT_SPLIT) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     budget = MA.Budget(max_usd)
-    bound = budget_bound_ids()
+    bound = budget_bound_ids(split)
     per_model: dict[str, dict] = {}
     fatal = None
     for model in models:
         if budget.stopped:
             break
         try:
-            per_model[model] = model_summary(run_model(model, trials, client, budget, seed, out), bound)
+            per_model[model] = model_summary(
+                run_model(model, trials, client, budget, seed, out, split), bound, split
+            )
         except MA.FatalModelError as exc:
             fatal = str(exc)
             break
     record = {
-        "models": list(models), "trials": trials, "shuffle_seed": seed, "max_usd": max_usd,
+        "models": list(models), "trials": trials, "shuffle_seed": seed, "split": split,
+        "max_usd": max_usd,
         "spent_usd": budget.spent, "unmeasured_usd": budget.unmeasured,
         "stopped_by_cap": budget.stopped, "fatal_error": fatal,
     }
@@ -643,6 +697,9 @@ def main(argv: list[str] | None = None, client_factory=build_client) -> int:
     parser.add_argument("--out", type=Path, default=None, help="directory for the run's files")
     parser.add_argument("--prereg", type=Path, default=None,
                         help="a preregistration (docs/prereg/*.json) to check the run against")
+    parser.add_argument("--split", choices=S.SPLITS, default=None,
+                        help="core, the 42 cases, or hard, the hard split; defaults to the "
+                        "preregistration's split, or core without one")
     args = parser.parse_args(argv)
     try:
         models = [m.strip() for m in args.models.split(",") if m.strip()]
@@ -654,10 +711,15 @@ def main(argv: list[str] | None = None, client_factory=build_client) -> int:
         if args.max_usd is not None and not args.max_usd > 0:
             raise UsageError("--max-usd must be above 0")
         prereg = load_prereg(args.prereg) if args.prereg else None
+        split = args.split
+        if split is None:
+            split = prereg["settings"].get("split", S.DEFAULT_SPLIT) if prereg else S.DEFAULT_SPLIT
+        if split not in S.SPLITS:
+            raise UsageError(f"the preregistered split must be one of {S.SPLITS}")
         if prereg:
             print(f"preregistration {prereg['path']} sha256 {prereg['sha256']}")
         if args.estimate:
-            est = estimate(models, args.trials)
+            est = estimate(models, args.trials, split=split)
             print(render_estimate(est, args.max_usd), end="")
             if args.out:
                 args.out.mkdir(parents=True, exist_ok=True)
@@ -669,7 +731,7 @@ def main(argv: list[str] | None = None, client_factory=build_client) -> int:
     except UsageError as exc:
         print(f"model_run: error: {exc}", file=sys.stderr)
         return 2
-    summary = run(models, args.trials, args.max_usd, args.out, client, prereg)
+    summary = run(models, args.trials, args.max_usd, args.out, client, prereg, split=split)
     print(render_summary(summary), end="")
     if summary["fatal_error"]:
         print(f"model_run: stopped: {summary['fatal_error']}", file=sys.stderr)

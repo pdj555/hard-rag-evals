@@ -13,6 +13,10 @@ failure mode, a descriptive id, a gate or a gold id by accident.
 
 One request per attempt, one structured tool call per case. The system prompt
 is a file committed beside this module; its sha256 is recorded with every run.
+The hard split has its own prompt, which differs in three lines: a number is
+accepted within a small tolerance of the exact value; a document the answer
+sets aside is not cited, though it may be discussed; and an abstention cites
+the documents that show why, because those cases grade that.
 """
 
 import hashlib
@@ -112,15 +116,21 @@ class FatalModelError(RuntimeError):
     """The request cannot succeed on any case; the run must stop."""
 
 
-def system_prompt() -> str:
-    path = resources.files(__package__).joinpath("prompts/model_agent_system.txt")
+PROMPT_FILES = {
+    "core": "prompts/model_agent_system.txt",
+    "hard": "prompts/model_agent_system_hard.txt",
+}
+
+
+def system_prompt(split: str = "core") -> str:
+    path = resources.files(__package__).joinpath(PROMPT_FILES[split])
     return path.read_text(encoding="utf-8")
 
 
-def prompt_sha256() -> str:
+def prompt_sha256(split: str = "core") -> str:
     """sha256 over everything fixed that the model is sent besides the case:
-    the system prompt and the tool definition."""
-    blob = system_prompt() + "\n" + json.dumps(ANSWER_TOOL, sort_keys=True)
+    the split's system prompt and the tool definition."""
+    blob = system_prompt(split) + "\n" + json.dumps(ANSWER_TOOL, sort_keys=True)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
@@ -147,12 +157,12 @@ def render_case(public: dict) -> str:
     return "\n".join(lines)
 
 
-def build_request(model: str, public: dict) -> dict:
+def build_request(model: str, public: dict, split: str = "core") -> dict:
     """The exact keyword arguments of the one request an attempt sends."""
     return {
         "model": model,
         "max_tokens": SETTINGS["max_tokens"],
-        "system": system_prompt(),
+        "system": system_prompt(split),
         "messages": [{"role": "user", "content": render_case(public)}],
         "tools": [ANSWER_TOOL],
         "tool_choice": dict(SETTINGS["tool_choice"]),
@@ -307,18 +317,21 @@ class ModelAgent:
     `anthropic.Anthropic` in a real run, a fake in the tests.
     """
 
-    def __init__(self, model: str, client: Any, budget: Budget) -> None:
+    def __init__(self, model: str, client: Any, budget: Budget, split: str = "core") -> None:
         if model not in PRICES:
             raise ValueError(f"no list price for {model!r}; known: {sorted(PRICES)}")
+        if split not in PROMPT_FILES:
+            raise ValueError(f"no prompt for split {split!r}; known: {sorted(PROMPT_FILES)}")
         self.model = model
         self.client = client
         self.budget = budget
+        self.split = split
 
     def answer_case(self, public: dict) -> Outcome:
         """One case. Never raises for a failure of the model or the network:
         every such failure comes back as an Outcome and is graded as a failed
         case. Raises FatalModelError when no case could succeed."""
-        request = build_request(self.model, public)
+        request = build_request(self.model, public, self.split)
         out = Outcome(
             public_id=public["id"],
             status=NOT_RUN,

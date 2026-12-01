@@ -34,7 +34,17 @@ def _build_case(
     budget: RetrievalBudget,
     difficulty: str = "medium",
 ) -> EvalCase:
-    f = _load_fixture(name)
+    return case_from_fixture(_load_fixture(name), case_id, mode, budget, difficulty)
+
+
+def case_from_fixture(
+    f: dict,
+    case_id: str,
+    mode: str,
+    budget: RetrievalBudget,
+    difficulty: str,
+) -> EvalCase:
+    """An EvalCase from a loaded fixture. The caller has checked the canary."""
     corpus = Corpus(
         documents=tuple(
             Document(

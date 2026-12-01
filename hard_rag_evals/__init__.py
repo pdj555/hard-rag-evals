@@ -1,5 +1,6 @@
 """hard-rag-evals: failure mode evals for agentic RAG."""
 from .failure_modes import DATASET_VERSION
+from .hard_split import HARD_DATASET_VERSION
 from .provenance import CANARY, GRADER_VERSION
 from .runner import (
     DEFAULT_SHUFFLE_SEED,
@@ -21,6 +22,7 @@ __all__ = [
     "DEFAULT_SHUFFLE_SEED",
     "CANARY",
     "DATASET_VERSION",
+    "HARD_DATASET_VERSION",
     "GRADER_VERSION",
     "DIFFICULTY_ORDER",
     "GATES",

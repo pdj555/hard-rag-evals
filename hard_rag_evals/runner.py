@@ -11,8 +11,9 @@ import random
 from dataclasses import replace
 
 from . import metrics as M
+from . import splits as S
 from . import stats
-from .failure_modes import ALL_CASES, DATASET_VERSION
+from .failure_modes import DATASET_VERSION
 from .provenance import CANARY, GRADER_VERSION
 from .types import Agent, Corpus, EvalCase, EvalResult
 
@@ -137,7 +138,7 @@ def grade(case: EvalCase, answer) -> EvalResult:
         abstained=bool(answer.abstained),
         should_abstain=case.should_abstain,
         grader_version=GRADER_VERSION,
-        dataset_version=DATASET_VERSION,
+        dataset_version=S.dataset_version(S.split_of(case.id)),
     )
 
 
@@ -150,14 +151,16 @@ def _as_set(value: str | tuple[str, ...] | list[str] | None) -> set[str] | None:
 def select_cases(
     difficulty: str | tuple[str, ...] | None = None,
     modes: str | tuple[str, ...] | None = None,
+    split: str = S.DEFAULT_SPLIT,
 ) -> list[EvalCase]:
+    """The cases of one split, optionally narrowed to tiers and modes."""
     tiers = _as_set(difficulty)
     wanted = _as_set(modes)
     if tiers is not None and tiers - set(DIFFICULTY_ORDER):
         raise ValueError(f"unknown difficulty: {sorted(tiers - set(DIFFICULTY_ORDER))}")
     return [
         c
-        for c in ALL_CASES
+        for c in S.cases(split)
         if (tiers is None or c.difficulty in tiers) and (wanted is None or c.mode in wanted)
     ]
 
@@ -187,8 +190,9 @@ def run_suite(
     difficulty: str | tuple[str, ...] | None = None,
     modes: str | tuple[str, ...] | None = None,
     shuffle_seed: int | None = DEFAULT_SHUFFLE_SEED,
+    split: str = S.DEFAULT_SPLIT,
 ) -> list[EvalResult]:
-    """Grade the agent on every case, or on the tiers and modes asked for.
+    """Grade the agent on every case of a split, or on the tiers and modes asked for.
 
     Each case's documents are shuffled with shuffle_seed before the agent sees
     them, DEFAULT_SHUFFLE_SEED unless another is given. None keeps the order
@@ -196,7 +200,7 @@ def run_suite(
     is recorded in every result.
     """
     results = []
-    for case in select_cases(difficulty, modes):
+    for case in select_cases(difficulty, modes, split):
         case = present(case, shuffle_seed)
         result = grade(case, agent.answer(case.query, case.corpus, case.budget))
         result.shuffle_seed = shuffle_seed
@@ -204,7 +208,9 @@ def run_suite(
     return results
 
 
-def order_spread(agent: Agent, seeds: tuple[int, ...] = tuple(range(20))) -> dict:
+def order_spread(
+    agent: Agent, seeds: tuple[int, ...] = tuple(range(20)), split: str = S.DEFAULT_SPLIT
+) -> dict:
     """How much the agent's result moves when only document order changes.
 
     Returns the pass count in fixture order, the pass count under each seed,
@@ -212,11 +218,11 @@ def order_spread(agent: Agent, seeds: tuple[int, ...] = tuple(range(20))) -> dic
     differs from fixture order. An empty flipped list means the agent is
     order invariant on these seeds, not that it is in general.
     """
-    base = {r.case_id: r.passed for r in run_suite(agent, shuffle_seed=None)}
+    base = {r.case_id: r.passed for r in run_suite(agent, shuffle_seed=None, split=split)}
     counts: dict[int, int] = {}
     flipped: set[str] = set()
     for seed in seeds:
-        results = run_suite(agent, shuffle_seed=seed)
+        results = run_suite(agent, shuffle_seed=seed, split=split)
         counts[seed] = sum(r.passed for r in results)
         flipped |= {r.case_id for r in results if r.passed != base[r.case_id]}
     return {
@@ -229,10 +235,12 @@ def order_spread(agent: Agent, seeds: tuple[int, ...] = tuple(range(20))) -> dic
     }
 
 
-def first_document_is_required(shuffle_seed: int | None = None) -> tuple[int, int]:
+def first_document_is_required(
+    shuffle_seed: int | None = None, split: str = S.DEFAULT_SPLIT
+) -> tuple[int, int]:
     """(cases whose first document is a required citation, cases that require
     one), in fixture order or under a seed. The size of the order leak."""
-    cases = [present(c, shuffle_seed) for c in ALL_CASES if c.must_cite]
+    cases = [present(c, shuffle_seed) for c in S.cases(split) if c.must_cite]
     return sum(c.corpus.documents[0].id in c.must_cite for c in cases), len(cases)
 
 
@@ -333,9 +341,10 @@ def render_markdown(
             + ".",
             "",
         ]
+    versions = sorted({r.dataset_version for r in results}) or [DATASET_VERSION]
     lines += [
         f"**{passed}/{len(results)} cases passed.** Grader version {GRADER_VERSION}, "
-        f"dataset version {DATASET_VERSION[:12]}. {_order_line(results)}",
+        f"dataset version {', '.join(v[:12] for v in versions)}. {_order_line(results)}",
         "",
     ]
     lines += [

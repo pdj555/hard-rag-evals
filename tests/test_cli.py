@@ -215,7 +215,7 @@ def test_run_a_gamer_by_name_with_filters_and_seed(capsys):
     assert len(doc["config"].pop("missing_case_ids")) == 39
     doc["config"]["missing_case_ids"] = []
     assert doc["config"] == {
-        "source": "built_in_agent", "difficulty": None, "modes": ["unanswerable"],
+        "source": "built_in_agent", "split": "core", "difficulty": None, "modes": ["unanswerable"],
         "shuffle_seed": 7, "missing_case_ids": [], "total_cases": 42,
     }
 
@@ -226,6 +226,18 @@ def test_every_built_in_agent_is_runnable_by_name(capsys):
         "total-guess", "mean-guess", "sum-minus-largest", "query-echo", "first-document",
         "overlap-document", "greatest-id-document", "newest-document", "shortest-document",
         "budget-smuggler", "fabricating",
+        # rules written against the hard split
+        "top-two-overlap", "newest-two", "spray-top-two", "cite-budget", "spray-budget",
+        "abstain-cite-top", "abstain-cite-budget", "abstain-cite-bottom", "abstain-cite-cues",
+        "spray-source", "longest-document", "oldest-document", "least-id-document",
+        # rules from the independent adversarial review of the hard split
+        "drop-extremes", "cue-filter", "entity-variant", "date-window", "union-filters",
+        "drop-len-extremes", "combined", "straddle", "straddle-numbers", "straddle-ext",
+        "newest-per-source", "one-number-each", "modifier-plus-base", "numberless-undoers",
+        "straddle-any-size",
+        # rules from its third round, written after the split was frozen
+        "numbers-first", "temporal-chain", "rare-term", "newest-figure-per-source", "widest-span",
+        "round-answer", "successor-undoers", "cross-reference", "single-non-year-figure", "portfolio",
     }
     for name in cli.AGENTS:
         code, doc = run_json(capsys, "run", "--agent", name, "--difficulty", "easy")
@@ -627,7 +639,13 @@ def test_version_flag(capsys):
     assert code == 0
     lines = out.splitlines()
     assert re.fullmatch(r"hard-rag-evals \d+\.\d+\.\d+", lines[0])
-    assert lines[1:] == [f"grader {GRADER_VERSION}", f"dataset {DATASET_VERSION}"]
+    from hard_rag_evals.hard_split import HARD_DATASET_VERSION
+
+    assert lines[1:] == [
+        f"grader {GRADER_VERSION}",
+        f"dataset {DATASET_VERSION}",
+        f"dataset (hard split) {HARD_DATASET_VERSION}",
+    ]
     pyproject = (ROOT / "pyproject.toml").read_text()
     assert f'version = "{lines[0].split()[1]}"' in pyproject
 
@@ -639,3 +657,55 @@ def test_canary_is_in_plain_text_show_and_markdown_reports(capsys, tmp_path):
     assert out.rstrip().endswith(CANARY)
     code, out = run(capsys, "grade", answers_file(tmp_path, gold_rows()))
     assert out.count(CANARY) == 1
+
+
+# ---- the hard split ----
+
+HARD_GOLD = json.loads((ROOT / "tests" / "gold_answers_hard.json").read_text())
+HARD_GOLD.pop("_canary")
+
+
+def test_run_the_reference_agent_on_the_hard_split(capsys):
+    from hard_rag_evals import HARD_DATASET_VERSION
+
+    code, doc = run_json(capsys, "run", "--agent", "reference", "--split", "hard")
+    assert code == 1  # the reference agent passes none of them
+    assert doc["dataset_version"] == HARD_DATASET_VERSION
+    assert doc["config"]["split"] == "hard" and doc["config"]["total_cases"] == 28
+    assert doc["config"]["missing_case_ids"] == []
+    assert (doc["summary"]["passed"], doc["summary"]["total"]) == (0, 28)
+    assert all(re.fullmatch(r"h-[0-9a-f]{12}", r["public_id"]) for r in doc["results"])
+    assert {r["dataset_version"] for r in doc["results"]} == {HARD_DATASET_VERSION}
+    # The default split is still the core 42.
+    code, doc = run_json(capsys, "run", "--agent", "reference")
+    assert doc["config"]["split"] == "core" and doc["summary"]["total"] == 42
+
+
+def test_list_and_show_the_hard_split_in_the_public_view(capsys):
+    code, doc = run_json(capsys, "list", "--split", "hard")
+    assert code == 0 and len(doc["cases"]) == 28
+    ids = [c["id"] for c in doc["cases"]]
+    assert ids == sorted(ids) and all(i.startswith("h-") for i in ids)
+    assert "hard_" not in json.dumps(doc) and "hard-multihop" not in json.dumps(doc)
+    code, shown = run_json(capsys, "show", ids[0])
+    assert code == 0 and shown["case"]["id"] == ids[0]
+    assert shown["dataset_version"] == doc["dataset_version"]
+
+
+def test_grade_hard_gold_answers_against_the_hard_split_only(capsys, tmp_path):
+    rows = [{"case_id": R.public_id(cid), **g} for cid, g in HARD_GOLD.items()]
+    path = answers_file(tmp_path, rows)
+    code, doc = run_json(capsys, "grade", path, "--split", "hard")
+    assert code == 0 and doc["summary"]["passed"] == doc["summary"]["total"] == 28
+    assert doc["config"]["split"] == "hard"
+    code, doc = run_json(capsys, "grade", path)  # graded against the core 42
+    assert code == 2 and doc["kind"] == "error" and "unknown case" in doc["error"]["message"]
+    code, doc = run_json(capsys, "grade", answers_file(tmp_path, gold_rows()), "--split", "hard")
+    assert code == 2 and "unknown case" in doc["error"]["message"]
+
+
+def test_a_partial_hard_split_answers_file_exits_1(capsys, tmp_path):
+    rows = [{"case_id": cid, **g} for cid, g in list(HARD_GOLD.items())[:5]]
+    code, doc = run_json(capsys, "grade", answers_file(tmp_path, rows), "--split", "hard", "--allow-partial")
+    assert code == 1 and doc["summary"]["passed"] == 5 and len(doc["config"]["missing_case_ids"]) == 23
+    assert doc["config"]["total_cases"] == 28

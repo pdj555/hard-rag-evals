@@ -22,7 +22,7 @@ where = ["."]
 include = ["hard_rag_evals*"]
 
 [tool.setuptools.package-data]
-hard_rag_evals = ["fixtures/*.json", "schemas/*.json", "prompts/*.txt"]
+hard_rag_evals = ["fixtures/*.json", "fixtures/hard/*.json", "schemas/*.json", "prompts/*.txt"]
 
 [tool.ruff]
 target-version = "py313"

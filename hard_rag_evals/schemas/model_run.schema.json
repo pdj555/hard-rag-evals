@@ -19,6 +19,13 @@
     "canary": {
       "type": "string"
     },
+    "split": {
+      "description": "The split the run answered: core, the 42 cases, or hard, the hard split.",
+      "enum": [
+        "core",
+        "hard"
+      ]
+    },
     "shuffle_seed": {
       "type": "integer"
     },
@@ -1042,6 +1049,7 @@
     "settings",
     "shuffle_seed",
     "spent_usd",
+    "split",
     "stopped_by_cap",
     "trials",
     "unmeasured_usd"
