@@ -480,7 +480,11 @@ def test_the_workflow_starts_only_by_hand_on_a_hosted_runner_with_read_access():
     body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     on = body.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
     assert re.findall(r"^  (\w+):", on, flags=re.M) == ["workflow_dispatch"]
-    assert re.findall(r"^      (\w+):$", on, flags=re.M) == ["max_usd", "models", "trials"]
+    assert re.findall(r"^      (\w+):$", on, flags=re.M) == ["max_usd", "models", "trials", "split"]
+    # Each split is checked against its own preregistration.
+    assert "core) echo \"PREREG=docs/prereg/model-run-1.json\"" in body
+    assert "hard) echo \"PREREG=docs/prereg/model-run-2.json\"" in body
+    assert body.count('--prereg "$PREREG"') == 2 and body.count('--split "$SPLIT"') == 2
     assert "pull_request" not in body and "push" not in body and "schedule" not in body
     assert re.search(r"^permissions:\n  contents: read\n", body, flags=re.M)
     assert re.findall(r"runs-on: (\S+)", body) == ["ubuntu-latest"]
@@ -491,3 +495,86 @@ def test_the_workflow_starts_only_by_hand_on_a_hosted_runner_with_read_access():
     estimate_step = body.split("Price the run")[1].split("- name:")[0]
     assert "secrets." not in estimate_step
 
+
+# ------------------------------------------------------------- the hard split
+
+PREREG_2 = ROOT / "docs" / "prereg" / "model-run-2.json"
+
+
+def test_the_hard_split_preregistration_matches_the_code_it_registers():
+    prereg = MR.load_prereg(PREREG_2)
+    assert prereg["settings"]["split"] == "hard"
+    base = MR.baselines(DEFAULT_SHUFFLE_SEED, "hard")
+    assert sum(base["reference"].values()) == sum(base["best_surface"].values()) == 0
+    assert base["best_surface_name"] == "abstain-cite-bottom"
+    assert len(MR.scripted_rules("hard")) == 27
+    actual = MR.run_settings(list(MR.DEFAULT_MODELS), 3, DEFAULT_SHUFFLE_SEED,
+                             base["best_surface_name"], "hard")
+    assert MR.deviations(prereg, actual) == []
+    assert prereg["settings"]["prompt_sha256"] == MA.prompt_sha256("hard") != MA.prompt_sha256()
+    assert prereg["comparisons"]["primary"]["size"] == 2 * len(MR.DEFAULT_MODELS)
+
+
+def test_the_hard_split_prompt_differs_from_the_core_prompt_in_the_abstention_line_only():
+    core, hard = MA.system_prompt().splitlines(), MA.system_prompt("hard").splitlines()
+    changed = [(a, b) for a, b in zip(core, hard) if a != b]
+    assert len(core) == len(hard) and len(changed) == 1
+    assert changed[0][0].startswith("- abstained:") and "cite nothing" in changed[0][0]
+    assert "cite the documents that conclusion rests on" in changed[0][1]
+
+
+def test_the_power_note_states_the_smallest_significant_discordant_counts():
+    def smallest(family):
+        k = 1
+        while stats.mcnemar_exact(k, 0) * family >= 0.05:
+            k += 1
+        return k
+
+    assert (smallest(6), smallest(3)) == (8, 7)
+    note = MR.load_prereg(PREREG_2)["power_note"]
+    assert "8 discordant cases" in note and "at least 7 discordant cases" in note
+
+
+def test_a_preregistered_hard_split_run_on_gold_answers_makes_claims(tmp_path):
+    prereg = MR.load_prereg(PREREG_2)
+    summary = valid(MR.run(list(MR.DEFAULT_MODELS), 3, 500.0, tmp_path, FakeClient(), prereg,
+                           split="hard"))
+    assert summary["split"] == "hard" and summary["complete"]
+    assert summary["prereg"]["deviations"] == [] and summary["claims"]["allowed"]
+    assert summary["baselines"]["reference"]["total"] == 28
+    assert summary["baselines"]["best_surface"]["agent"] == "abstain-cite-bottom"
+    assert summary["budget_bound_cases"] == 28
+    for row in summary["per_model"].values():
+        assert row["all_trials"]["passed"] == row["all_trials"]["total"] == 28
+    for row in summary["comparisons"]["primary"]:
+        assert (row["gained"], row["lost"], row["n"]) == (28, 0, 28) and row["p_holm"] < 0.05
+    assert "Hard split." in MR.render_summary(summary)
+    assert "reference 0/28" in MR.render_summary(summary)
+    # Every request carried the hard split's prompt and a hard split case.
+    written = (tmp_path / f"answers-{HAIKU}-trial1.jsonl").read_text().splitlines()
+    assert len(written) == 28 and all(json.loads(line)["case_id"].startswith("h-") for line in written)
+
+
+def test_the_hard_split_against_the_core_preregistration_is_a_deviation(tmp_path):
+    summary = MR.run(list(MR.DEFAULT_MODELS), 3, 500.0, tmp_path, FakeClient(),
+                     MR.load_prereg(PREREG), split="hard")
+    found = {d["setting"] for d in summary["prereg"]["deviations"]}
+    assert {"split", "prompt_sha256", "dataset_version", "best_surface_heuristic"} == found
+    assert not summary["claims"]["allowed"]
+
+
+def test_the_hard_split_estimate_and_its_ceiling(tmp_path, capsys):
+    code = MR.main(["--estimate", "--prereg", str(PREREG_2), "--out", str(tmp_path)],
+                   client_factory=_no_client)
+    assert code == 0
+    est = json.loads((tmp_path / "estimate.json").read_text())
+    assert est["split"] == "hard" and est["cases"] == 28
+    assert [r["calls"] for r in est["rows"]] == [84, 84, 84]
+    assert {r["model"]: round(r["usd"], 2) for r in est["rows"]} == {
+        HAIKU: 0.14, SONNET: 2.82, OPUS: 5.63,
+    }
+    assert (est["total_usd"], est["total_ceiling_usd"]) == (8.59, 43.78)
+    cost = MR.load_prereg(PREREG_2)["cost"]
+    assert "$8.59" in cost and "$43.78" in cost and "$20" in cost
+    assert est["total_usd"] < 20 < est["total_ceiling_usd"]
+    assert "hard split: 28 cases x 3 trials" in capsys.readouterr().out
