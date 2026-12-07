@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hard-rag-evals: does the evidence support the answer?</title>
+<meta name="description" content="Real cases from hard-rag-evals: the source documents, an answer, and the grader's verdict on each check.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#verdict">Skip to the verdict</a>
+<header class="bar">
+  <a class="name" href="https://github.com/pdj555/hard-rag-evals">hard-rag-evals</a>
+  <fieldset class="cases" id="cases">
+    <legend class="sr">Case</legend>
+  </fieldset>
+</header>
+
+<main id="main" class="reader" aria-busy="true">
+  <section class="claim" aria-labelledby="question">
+    <p class="ask">Does the evidence support the answer?</p>
+    <h1 id="question" class="question"></h1>
+    <p class="case-meta" id="case-meta"></p>
+
+    <fieldset class="runs" id="runs">
+      <legend>Answer from</legend>
+    </fieldset>
+    <p class="how" id="how"></p>
+
+    <blockquote class="answer" id="answer"></blockquote>
+    <p class="cites" id="cites"></p>
+
+    <section id="verdict" class="verdict" tabindex="-1" aria-live="polite">
+      <h2 class="verdict-line" id="verdict-line"></h2>
+      <p class="remark" id="remark"></p>
+      <fieldset class="checks" id="checks">
+        <legend>Checks the grader ran. Select one to see its evidence.</legend>
+      </fieldset>
+      <div class="finding" id="finding" aria-live="polite">
+        <p class="finding-note" id="finding-note"></p>
+        <div class="finding-docs" id="finding-docs"></div>
+      </div>
+    </section>
+  </section>
+
+  <section class="sources" aria-labelledby="sources-h">
+    <h2 id="sources-h" class="sources-h">Sources <span id="sources-count"></span></h2>
+    <p class="sources-sub" id="sources-sub"></p>
+    <ol class="docs" id="docs"></ol>
+  </section>
+</main>
+
+<footer class="colophon" id="colophon"></footer>
+<noscript><p class="noscript">This page needs JavaScript to show the cases. The data is in <a href="data.json">data.json</a>.</p></noscript>
+<script src="app.js" defer></script>
+</body>
+</html>
