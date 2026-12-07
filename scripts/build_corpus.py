@@ -19,6 +19,7 @@ from html.parser import HTMLParser
 BLOCK = {"p", "div", "tr", "table", "li", "h1", "h2", "h3", "h4", "h5", "h6", "br"}
 TARGET = 700  # characters per passage, roughly; a paragraph is never split unless longer than LIMIT
 LIMIT = 1500
+SHORT = 300  # a passage this short leads the next one instead of standing alone
 ITEM = re.compile(r"^Item\s+(\d+[A-C]?)\.\s*(.*)$", re.I)
 FOOTER = re.compile(r"^Apple Inc\.\s*\|\s*\d{4}\s+Form 10-K\s*\|\s*\d+$")
 
@@ -102,14 +103,28 @@ def passages(blocks: list[tuple[str, str]]) -> list[dict]:
     section = None
     cur: list[str] = []
     cur_kind = None
+    carry: list[str] = []  # short lines (headings, one-line risk summaries) waiting for their text
     last_p = ""  # the paragraph before a table, repeated at its top so the table is findable
 
-    def emit():
-        nonlocal cur, cur_kind
-        if cur and section:
-            sep = "\n" if cur_kind == "row" else " "
-            out.append({"section": section, "text": sep.join(cur)})
-        cur, cur_kind = [], None
+    def emit(final=False):
+        nonlocal cur, cur_kind, carry
+        if not section:
+            cur, cur_kind = [], None
+            return
+        size = sum(len(c) + 1 for c in cur)
+        # A single short line (a heading, a one-line risk summary) is too short to
+        # stand alone: it leads the next passage instead. The lead
+        # does not count against that passage's length, so a long paragraph can't strand it.
+        lead = sum(len(c) + 1 for c in carry)
+        if not final and cur_kind == "p" and len(cur) == 1 and size < SHORT and lead + size <= 600:
+            carry += cur
+            cur, cur_kind = [], None
+            return
+        body = ("\n" if cur_kind == "row" else " ").join(cur)
+        text = ("\n" if cur_kind == "row" else " ").join(carry + ([body] if body else []))
+        if text:
+            out.append({"section": section, "text": text})
+        cur, cur_kind, carry = [], None, []
 
     for kind, text in blocks:
         if FOOTER.match(text) or re.fullmatch(r"\d{1,3}", text):
@@ -118,24 +133,27 @@ def passages(blocks: list[tuple[str, str]]) -> list[dict]:
         # a table, so its rows never start a section.
         m = ITEM.match(text) if kind == "p" else None
         if m:
-            emit()
+            emit(final=True)
             section = f"Item {m.group(1).upper()}. {m.group(2)}".strip().rstrip(".")
             last_p = ""
             continue
         if section is None:
             continue
+        # A subheading ("Mac", "Services") opens a new passage.
+        if kind == "p" and len(text) < 80 and not text.endswith((".", ":", ";")) and cur:
+            emit()
         size = sum(len(c) + 1 for c in cur)
         if cur and (kind != cur_kind or size + len(text) > (LIMIT if kind == "row" else TARGET)):
             emit()
-        if kind == "row" and not cur and last_p:
+        if kind == "row" and not cur and not carry and last_p:
             cur.append(last_p[:300])
         if kind == "p":
             last_p = text
         cur.append(text)
         cur_kind = kind
-        if kind == "p" and size + len(text) >= TARGET:
+        if kind == "p" and sum(len(c) + 1 for c in cur) >= TARGET:
             emit()
-    emit()
+    emit(final=True)
     return out
 
 
