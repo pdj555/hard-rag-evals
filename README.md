@@ -50,6 +50,10 @@ The test suite is 606 tests with the `mcp` and `models` extras installed. `hard-
 
 Every result, report, and exported row records a grader version, a dataset version, and the shuffle seed. The dataset version is the sha256 of the cases as built at run time: fixture content plus the ids, tiers, modes, and budgets set in code. Two results are comparable only when all three match.
 
+## The demo page
+
+`site/` is a static page that opens one case at a time: the source documents, an answer, and the grader's verdict on every check, with the excerpt each check rests on. It shows three cases, a grounded answer, a plausible answer the documents do not support, and a correct refusal, each answered by the hand-written answer key and by scripted agents from this package. No model is run. `python scripts/build_site.py` writes `site/data.json` by calling `runner.grade`, and `tests/test_site.py` fails when the committed file drifts from what the grader returns. `npx wrangler deploy` serves `site/` from Cloudflare Workers static assets, configured in `wrangler.jsonc`.
+
 ## Running a model
 
 This model run is staged only and has not been run. `python scripts/model_run.py --estimate` prices three Claude models at 3 trials each at $12.88 by an estimate meant to be high and not yet checked against the API, with no call made. The `model-run` workflow makes the run under a hard dollar cap, starts only by hand, and checks the result against [docs/prereg/model-run-1.json](docs/prereg/model-run-1.json); the command is in [AGENTS.md](AGENTS.md).
