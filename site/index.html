@@ -46,10 +46,39 @@
     </section>
   </section>
 
-  <section class="sources" aria-labelledby="sources-h">
-    <h2 id="sources-h" class="sources-h">Sources <span id="sources-count"></span></h2>
-    <p class="sources-sub" id="sources-sub"></p>
-    <ol class="docs" id="docs"></ol>
+  <section class="sources" aria-labelledby="trace-h">
+    <h2 id="trace-h" class="sources-h">Trace</h2>
+    <p class="sources-sub" id="trace-sub"></p>
+    <ol class="steps" id="steps"></ol>
+  </section>
+</main>
+
+<main id="ask-view" class="reader" hidden>
+  <section class="claim" aria-labelledby="ask-h">
+    <p class="ask">Ask your own question. The repository's reference agent answers it in your browser.</p>
+    <h1 id="ask-h" class="question">Apple's Form 10-K</h1>
+    <p class="case-meta" id="ask-meta"></p>
+    <form id="ask-form" class="ask-form" autocomplete="off">
+      <label for="ask-q" class="sr">Question</label>
+      <input id="ask-q" name="q" type="text" maxlength="300" placeholder="What were total net sales in fiscal 2026?" required>
+      <button type="submit" id="ask-go">Ask</button>
+    </form>
+    <div class="examples" id="examples"></div>
+    <p class="how" id="ask-status" aria-live="polite"></p>
+    <div id="ask-result" hidden>
+      <blockquote class="answer" id="ask-answer"></blockquote>
+      <p class="cites" id="ask-cites"></p>
+      <section class="verdict">
+        <h2 class="verdict-line" id="ask-verdict"></h2>
+        <p class="remark" id="ask-remark">This question has no answer key, so the grader can only run the checks every case has. Nothing here says whether the answer is right: read the passages it cites in the trace.</p>
+        <ul class="ask-gates" id="ask-gates"></ul>
+      </section>
+    </div>
+  </section>
+  <section class="sources" aria-labelledby="ask-trace-h">
+    <h2 id="ask-trace-h" class="sources-h">Trace</h2>
+    <p class="sources-sub" id="ask-trace-sub">Ask a question to see each step: every passage scored, the ones kept within the budget, the sentences picked from each, and each check the grader ran.</p>
+    <ol class="steps" id="ask-steps"></ol>
   </section>
 </main>
 

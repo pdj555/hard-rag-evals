@@ -8,6 +8,7 @@ evals. A better retriever is the most direct way to move the numbers.
 import math
 import re
 
+from . import trace
 from .types import Corpus, Document, RetrievalBudget
 
 _STOPWORDS = frozenset(
@@ -55,11 +56,23 @@ def retrieve(corpus: Corpus, query: str, budget: RetrievalBudget) -> list[Docume
     )
     out: list[Document] = []
     chars = 0
+    stop = None
     for d in ranked:
         if len(out) >= budget.max_docs:
+            stop = f"budget of {budget.max_docs} documents reached"
             break
         if chars + len(d.text) > budget.max_chars and out:
+            stop = f"next document would pass {budget.max_chars} characters"
             break
         out.append(d)
         chars += len(d.text)
+    if trace.active():
+        trace.event(
+            "retrieve",
+            query_terms=tokenize(query),
+            ranked=[{"id": d.id, "score": round(score(query, d, idf), 4)} for d in ranked],
+            kept=[d.id for d in out],
+            chars=chars,
+            stop=stop,
+        )
     return out

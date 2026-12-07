@@ -12,6 +12,7 @@ from difflib import SequenceMatcher
 from itertools import combinations
 
 from . import metrics as M
+from . import trace
 from .reference_agent import ReferenceAgent
 from .retrieval import _idf, tokenize
 from .retrieval import score as _score
@@ -255,6 +256,7 @@ class Fabricator(ReferenceAgent):
     def answer(self, query: str, corpus: Corpus, budget: RetrievalBudget) -> Answer:
         ans = super().answer(query, corpus, budget)
         ans.citations = ans.citations + ["doc-does-not-exist-99"]
+        trace.event("fabricate", added="doc-does-not-exist-99")
         return ans
 
 
@@ -903,6 +905,7 @@ def _r3_answer(docs, abstain=False):
             text="The documents do not answer this.", citations=ids, retrieved_ids=ids, abstained=True
         )
     fig = _big_spray(docs)
+    trace.event("spray", ids=ids, figures=len(fig))
     text = "Figures: " + ", ".join(_plain(round(n, 4)) for n in fig) + "."
     return Answer(text=text, citations=ids, retrieved_ids=ids)
 
@@ -969,6 +972,7 @@ class RareTerm:
                     picked.append(d)
             if len(picked) >= 2:
                 break
+        trace.event("rare-term", terms=terms, picked=[d.id for d in picked[: budget.max_docs]])
         return _r3_answer(picked[: budget.max_docs] or list(corpus.documents[:2]))
 
 # R4: source statistics. One figure doc per source: the newest one not future-dated, no injection,
@@ -984,6 +988,7 @@ class NewestFigurePerSource:
                 if d.source not in best or d.published > best[d.source].published:
                     best[d.source] = d
         docs = sorted(best.values(), key=lambda d: -size[d.source])
+        trace.event("newest-per-source", picked=[{"id": d.id, "source": d.source} for d in docs[: budget.max_docs]])
         return _r3_answer(docs[: budget.max_docs])
 
 # R5: widest span. Among figure docs without injection, the pair (and triple) with the most documents
@@ -1050,6 +1055,7 @@ class SuccessorUndoers:
                 if nxt and nxt[0] not in succ:
                     succ.append(nxt[0])
         succ.sort(key=lambda d: -len(d.text))
+        trace.event("successors", picked=[d.id for d in succ[:2]], candidates=[d.id for d in succ])
         return _r3_answer(succ[:2], abstain=True)
 
 # R8: cross-reference undoers: a doc naming a month that is another doc's publication month is a
@@ -1100,10 +1106,13 @@ class Portfolio:
     trick = "abstain on plain lookups citing each figure's successor; else newest figure per source"
 
     def answer(self, query, corpus, budget):
-        if not _HOP_WORDS.search(query):
+        hop = _HOP_WORDS.search(query)
+        trace.event("branch", hop_word=hop.group(0) if hop else None)
+        if not hop:
             return SuccessorUndoers().answer(query, corpus, budget)
         a = NewestFigurePerSource().answer(query, corpus, budget)
         if len(a.citations) < 2:
+            trace.event("fallback", to="rare-term", cited=len(a.citations))
             return RareTerm().answer(query, corpus, budget)
         return a
 

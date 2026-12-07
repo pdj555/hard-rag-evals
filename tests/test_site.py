@@ -24,8 +24,19 @@ def _build_module():
 
 
 def test_committed_data_matches_the_grader():
-    committed = (SITE / "data.json").read_text()
-    assert committed == _build_module().render(), "run python scripts/build_site.py"
+    # Step durations are measured at build time and differ between builds.
+    build = _build_module()
+    committed = build.without_timings(json.loads((SITE / "data.json").read_text()))
+    assert committed == build.without_timings(build.build()), "run python scripts/build_site.py"
+
+
+def test_every_trace_ends_in_the_verdict_it_shows():
+    for c in json.loads((SITE / "data.json").read_text())["cases"]:
+        for run in c["runs"]:
+            gates = {st["gate"]: st["held"] for st in run["trace"] if st["kind"] == "gate"}
+            assert gates == run["gates"]
+            kinds = [st["kind"] for st in run["trace"]]
+            assert kinds.index("answer") < kinds.index("grade.start")
 
 
 def test_data_carries_versions_and_canary():
@@ -57,3 +68,9 @@ def test_evidence_names_only_documents_in_the_case():
         for run in c["runs"]:
             for ev in run["evidence"].values():
                 assert {x["id"] for x in ev["docs"]} <= ids
+
+
+def test_browser_package_matches_the_repository():
+    assert (SITE / "py" / "hard_rag_evals.zip").read_bytes() == _build_module().package_zip(), (
+        "run python scripts/build_site.py"
+    )
