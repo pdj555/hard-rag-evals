@@ -70,12 +70,16 @@ function current() {
 }
 
 function setHash() {
-  const h = `#${state.c}/${state.r}/${state.g}`;
+  const h = state.c === "ask" ? "#ask" : `#${state.c}/${state.r}/${state.g}`;
   if (location.hash !== h) history.replaceState(null, "", h);
 }
 
 function readHash() {
   const [c, r, g] = location.hash.slice(1).split("/");
+  if (c === "ask") {
+    state.c = "ask";
+    return;
+  }
   const kase = DATA.cases.find((x) => x.key === c) || DATA.cases[0];
   const run = kase.runs.find((x) => x.key === r) || kase.runs[0];
   state.c = kase.key;
@@ -93,6 +97,14 @@ function renderCases() {
   const box = $("cases");
   box.querySelectorAll(".opt").forEach((n) => n.remove());
   for (const c of DATA.cases) box.append(radio("case", c.key, c.key === state.c, c.label));
+  box.append(radio("case", "ask", state.c === "ask", "Ask Apple's 10-K"));
+}
+
+function showView() {
+  const ask = state.c === "ask";
+  $("main").hidden = ask;
+  $("ask-view").hidden = !ask;
+  if (ask) openAsk();
 }
 
 function renderClaim() {
@@ -120,7 +132,18 @@ function renderClaim() {
   const ans = $("answer");
   ans.replaceChildren();
   if (run.abstained) ans.append(el("span", { class: "refusal", text: "Marked as a refusal to answer" }));
-  ans.append(run.text);
+  const LIMIT = 600;
+  if (run.text.length > LIMIT) {
+    const body = el("span", { text: `${run.text.slice(0, LIMIT)}…` });
+    const more = el("button", { type: "button", class: "more", text: `Show all ${run.text.length.toLocaleString()} characters` });
+    more.addEventListener("click", () => {
+      body.textContent = run.text;
+      more.remove();
+    });
+    ans.append(body, " ", more);
+  } else {
+    ans.append(run.text);
+  }
 
   const ids = new Set(kase.documents.map((d) => d.id));
   const cites = $("cites");
@@ -155,7 +178,7 @@ function renderClaim() {
   checks.append(ul);
 }
 
-function docNode(d, roles, lit, missing) {
+function docNode(d, roles, lit, missing, rank) {
   const head = el(
     "div",
     { class: "doc-head" },
@@ -163,6 +186,7 @@ function docNode(d, roles, lit, missing) {
     el("span", { class: "src", text: d.source }),
     el("time", { datetime: d.published, text: d.published }),
   );
+  if (rank) head.append(el("span", { class: `score ${rank.kept ? "kept" : "cut"}`, text: `rank ${rank.i}, score ${rank.score.toFixed(2)}` }));
   const text = el("p", { class: "doc-text" }, el("span", { text: d.text }));
   const rl = el("div", { class: "roles" });
   for (const r of roles) rl.append(el("span", { class: `role ${r}`, text: ROLE_TEXT[r] || r }));
@@ -170,23 +194,36 @@ function docNode(d, roles, lit, missing) {
   return el("li", { class: cls, id: `doc-${d.id}` }, head, text, rl);
 }
 
-function renderEvidence(scroll) {
-  const { kase, run } = current();
-  const ev = run.evidence[state.g];
+const fmtUs = (us) => (us >= 1000 ? `${(us / 1000).toFixed(2)} ms` : `${us.toFixed(1)} µs`);
+
+function step(title, us, ...body) {
+  const head = el("div", { class: "step-head" }, el("span", { class: "step-title" }, ...[].concat(title)));
+  if (us != null) head.append(el("span", { class: "step-time", text: fmtUs(us) }));
+  return el("li", { class: "step" }, head, ...body.filter(Boolean));
+}
+
+function idList(ids) {
+  const span = el("span", {});
+  ids.forEach((id, i) => {
+    if (i) span.append(", ");
+    span.append(el("code", { text: id }));
+  });
+  if (!ids.length) span.append("none");
+  return span;
+}
+
+function buildSteps(kase, run, ev) {
   const roleOf = new Map(ev.docs.map((x) => [x.id, x.role]));
   const cited = new Set(run.citations);
   const read = new Set(run.retrieved_ids);
+  const retrieve = run.trace.find((t) => t.kind === "retrieve");
+  const rank = new Map();
+  if (retrieve) retrieve.ranked.forEach((r, i) => rank.set(r.id, { i: i + 1, score: r.score, kept: retrieve.kept.includes(r.id) }));
 
-  $("sources-count").textContent = `(${kase.documents.length})`;
-  $("sources-sub").textContent =
-    `In the order the agent saw them, shuffled with seed ${DATA.shuffle_seed}. ` +
-    `The budget allows ${kase.budget.max_docs} documents.`;
-
-  const list = $("docs");
-  list.replaceChildren();
-  if (!ev.docs.length) {
-    list.append(el("li", { class: "nodoc", text: `No source excerpt applies to “${checkName(state.g, kase)}”.` }));
-  }
+  const out = [];
+  // The case as the agent received it.
+  const docs = el("ol", { class: "docs" });
+  if (!ev.docs.length) docs.append(el("li", { class: "nodoc", text: `No source excerpt applies to “${checkName(state.g, kase)}”.` }));
   const lit = [];
   for (const d of kase.documents) {
     const roles = [];
@@ -194,25 +231,110 @@ function renderEvidence(scroll) {
     else if (read.has(d.id)) roles.push("retrieved");
     const r = roleOf.get(d.id);
     if (r && r !== "cited" && r !== "retrieved") roles.push(r);
-    const isLit = roleOf.has(d.id);
-    const node = docNode(d, roles, isLit, r === "missing");
-    if (ev.docs.length && !isLit) node.classList.add("dim");
-    if (isLit) lit.push(node);
-    list.append(node);
+    const node = docNode(d, roles, roleOf.has(d.id), r === "missing", rank.get(d.id));
+    if (ev.docs.length && !roleOf.has(d.id)) node.classList.add("dim");
+    if (roleOf.has(d.id)) lit.push(node);
+    docs.append(node);
   }
+  out.push(step(`Input: ${kase.documents.length} documents, budget ${kase.budget.max_docs}`, null, docs));
+
+  const handwritten = run.key === "gold";
+  if (handwritten) {
+    out.push(step("No agent ran. This answer was written by hand.", null));
+  }
+  let extractDoc = null;
+  for (const t of run.trace) {
+    switch (t.kind) {
+      case "retrieve": {
+        const chips = el("ol", { class: "rank" });
+        t.ranked.forEach((r, i) => {
+          const kept = t.kept.includes(r.id);
+          chips.append(el("li", { class: kept ? "kept" : "cut" }, el("code", { text: r.id }), el("span", { text: r.score.toFixed(2) })));
+        });
+        out.push(step("Retrieve: score every document by query-term IDF", t.us,
+          el("p", { class: "step-p" }, "Query terms: ", el("span", { class: "terms", text: t.query_terms.join(" ") })),
+          chips,
+          el("p", { class: "step-p", text: `Kept ${t.kept.length} (${t.chars} characters). Stopped: ${t.stop || "ran out of documents"}.` })));
+        break;
+      }
+      case "extract.doc":
+        extractDoc = t;
+        break;
+      case "extract": {
+        const ul = el("ul", { class: "sents" });
+        for (const s of t.sentences) {
+          ul.append(el("li", { class: s.kept ? "kept" : "" }, el("span", { class: "ov", text: `${s.overlap}` }), el("span", { text: s.text })));
+        }
+        out.push(step(["Extract from ", el("code", { text: extractDoc.id }), ": sentences by query-word overlap"], (extractDoc.us || 0) + t.us, ul));
+        break;
+      }
+      case "fabricate":
+        out.push(step(["Add citation ", el("code", { text: t.added })], t.us, el("p", { class: "step-p", text: "No document has this id." })));
+        break;
+      case "branch":
+        out.push(step(t.hop_word ? `Question has the word “${t.hop_word}”: treat it as a computation` : "No compute or hop word in the question: refuse", t.us));
+        break;
+      case "newest-per-source":
+        out.push(step(["Newest figure document per source: ", idList(t.picked.map((p) => p.id))], t.us));
+        break;
+      case "fallback":
+        out.push(step(`That cites ${t.cited} document. Fall back to the rarest query terms`, t.us));
+        break;
+      case "rare-term":
+        out.push(step(["Rarest terms first (", el("span", { class: "terms", text: t.terms.join(" ") }), "): picked ", idList(t.picked)], t.us));
+        break;
+      case "successors":
+        out.push(step(["Next document in the same source after each figure: picked ", idList(t.picked)], t.us));
+        break;
+      case "spray":
+        out.push(step(["Combine every figure in ", idList(t.ids), `: ${t.figures.toLocaleString()} figures`], t.us));
+        break;
+      case "answer":
+        out.push(step(handwritten ? "Answer handed to the grader" : "Answer out", handwritten ? null : t.us,
+          el("p", { class: "step-p" }, "Cites ", idList(t.citations), ". Reports reading ", idList(t.retrieved_ids), ".")));
+        break;
+      case "grade.start":
+        out.push(step(["Grade with ", el("code", { text: "runner.grade" })], null));
+        break;
+      case "scores": {
+        const sc = Object.entries(t.scores).map(([k, v]) => `${k.replace("_", " ")} ${v.toFixed(2)}`).join(", ");
+        out.push(step("Scores, reported but never decide a pass", t.us, el("p", { class: "step-p", text: sc })));
+        break;
+      }
+      case "gate": {
+        const btn = el("button", { type: "button", class: `gate ${t.held ? "ok" : "bad"}${t.gate === state.g ? " on" : ""}`, "data-gate": t.gate, "aria-pressed": String(t.gate === state.g) },
+          el("span", { class: "glyph", "aria-hidden": "true", text: t.held ? "✓" : "✕" }),
+          el("span", { text: checkName(t.gate, kase) }),
+          el("span", { class: "held", text: `${t.held ? "holds" : "fails"} · ${fmtUs(t.us)}` }));
+        out.push(el("li", { class: "step gate-step" }, btn));
+        break;
+      }
+    }
+  }
+  const total = run.trace.reduce((a, t) => a + (t.us || 0), 0);
+  return { out, lit, total };
+}
+
+function renderEvidence(scroll) {
+  const { kase, run } = current();
+  const ev = run.evidence[state.g];
+
+  const { out, lit, total } = buildSteps(kase, run, ev);
+  $("steps").replaceChildren(...out);
+  $("trace-sub").textContent =
+    `Every step below was recorded from the repository's code when this page was built: ${fmtUs(total)} end to end. ` +
+    `Documents are in the order the agent saw them, shuffled with seed ${DATA.shuffle_seed}.`;
 
   // The finding opens under the selected check.
   const finding = $("finding");
   const row = document.querySelector(`input[name="check"][value="${state.g}"]`);
   if (row) row.closest("li").append(finding);
-
-  const note = $("finding-note");
-  note.replaceChildren(ev.note);
+  $("finding-note").replaceChildren(run.evidence[state.g].note);
   if (!ev.docs.length) {
-    note.append(el("span", { class: "none", text: "No source excerpt applies to this check." }));
+    $("finding-note").append(el("span", { class: "none", text: "No source excerpt applies to this check." }));
   }
 
-  // Narrow screens: the excerpts sit under the check, before the full list.
+  // Narrow screens: the excerpts sit under the check, before the trace.
   const inline = $("finding-docs");
   inline.replaceChildren();
   const byId = new Map(kase.documents.map((d) => [d.id, d]));
@@ -253,11 +375,29 @@ function renderColophon() {
       el("a", { href: d.repo, text: "Read the README" }),
       " for what the suite found and what the grader does not check.",
     ),
+    el(
+      "p",
+      {},
+      "Ask Apple's 10-K runs the same package in this tab: Python 3.14 from ",
+      el("a", { href: "https://pyodide.org/", text: "Pyodide" }),
+      " loads ",
+      el("code", { text: "ReferenceAgent" }),
+      " and ",
+      el("code", { text: "runner.grade" }),
+      " and runs them over passages that ",
+      el("a", { href: blob("scripts/build_corpus.py", "main"), text: "scripts/build_corpus.py" }),
+      " cut from the filing as filed on SEC EDGAR. Your question never leaves the page.",
+    ),
     el("p", { class: "canary", text: d.canary }),
   );
 }
 
 function render(scroll = false) {
+  showView();
+  if (state.c === "ask") {
+    setHash();
+    return;
+  }
   renderClaim();
   renderEvidence(scroll);
   setHash();
@@ -271,7 +411,12 @@ function restoreFocus(name, value) {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (!(t instanceof HTMLInputElement) || t.type !== "radio") return;
-  if (t.name === "case") {
+  if (t.name === "case" && t.value === "ask") {
+    state.c = "ask";
+    renderCases();
+    render();
+    restoreFocus("case", "ask");
+  } else if (t.name === "case") {
     const kase = DATA.cases.find((c) => c.key === t.value);
     state.c = kase.key;
     state.r = kase.runs[0].key;
@@ -290,6 +435,18 @@ document.addEventListener("change", (e) => {
     renderEvidence(true);
     setHash();
   }
+});
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button.gate");
+  if (!b) return;
+  state.g = b.dataset.gate;
+  const radio = document.querySelector(`input[name="check"][value="${state.g}"]`);
+  if (radio) radio.checked = true;
+  renderEvidence(false);
+  setHash();
+  const again = document.querySelector(`button.gate[data-gate="${state.g}"]`);
+  if (again) again.focus();
 });
 
 window.addEventListener("hashchange", () => {
@@ -314,3 +471,158 @@ fetch("data.json")
   .catch((err) => {
     $("question").textContent = `The case data did not load (${err.message}). Reload the page to try again.`;
   });
+
+
+// ---- Ask: the repository's reference agent, in the browser, over Apple's 10-K ----
+
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+const EXAMPLES = [
+  "When does the fiscal year end?",
+  "Where is the Company's manufacturing performed?",
+  "What was net income in 2026?",
+  "How many full-time equivalent employees did the Company have?",
+];
+let ASK = null; // { py, corpus, byId }
+let asking = null;
+
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = ok;
+    s.onerror = () => fail(new Error(`could not load ${src}`));
+    document.head.append(s);
+  });
+}
+
+async function bootAsk() {
+  const status = $("ask-status");
+  status.textContent = "Loading Python 3.14 (Pyodide, about 13 MB, once) and the 10-K passages…";
+  const t0 = performance.now();
+  const [corpus] = await Promise.all([
+    fetch("corpus/apple-10k.json").then((r) => r.json()),
+    window.loadPyodide ? null : loadScript(`${PYODIDE}pyodide.js`),
+  ]);
+  const py = await window.loadPyodide({ indexURL: PYODIDE });
+  const [zip, src] = await Promise.all([
+    fetch("py/hard_rag_evals.zip").then((r) => r.arrayBuffer()),
+    fetch("py/ask.py").then((r) => r.text()),
+  ]);
+  py.unpackArchive(zip, "zip");
+  py.FS.writeFile("ask.py", src);
+  const mod = py.pyimport("ask");
+  mod.load(JSON.stringify(corpus));
+  ASK = { py, mod, corpus, byId: new Map(corpus.chunks.map((c) => [c.id, c])) };
+  status.textContent = `Ready in ${((performance.now() - t0) / 1000).toFixed(1)} s. Python ${py.runPython("import sys; sys.version.split()[0]")} is running in this tab; nothing is sent anywhere.`;
+  $("ask-go").disabled = false;
+}
+
+function openAsk() {
+  const meta = $("ask-meta");
+  if (!meta.dataset.done) {
+    meta.dataset.done = "1";
+    fetch("corpus/apple-10k.json").then((r) => r.json()).then((c) => {
+      meta.replaceChildren(
+        `Form 10-K for the fiscal year ended ${c.fiscal_year_end}, filed ${c.filing_date}: ${c.chunks.length} passages. `,
+        el("a", { href: c.url, text: "Filing on SEC EDGAR" }),
+      );
+    });
+    const ex = $("examples");
+    for (const q of EXAMPLES) {
+      const b = el("button", { type: "button", class: "example", text: q });
+      b.addEventListener("click", () => {
+        $("ask-q").value = q;
+        $("ask-form").requestSubmit();
+      });
+      ex.append(b);
+    }
+  }
+  if (!asking) {
+    $("ask-go").disabled = true;
+    asking = bootAsk().catch((err) => {
+      $("ask-status").textContent = `Python did not load (${err.message}). Reload the page to try again.`;
+      asking = null;
+    });
+  }
+}
+
+function askChunk(id, roles, lit) {
+  const c = ASK.byId.get(id);
+  return docNode({ id: c.id, source: c.source, published: c.published, text: c.text }, roles, lit, false);
+}
+
+function renderAsk(out) {
+  const cited = new Set(out.citations);
+  const ans = $("ask-answer");
+  if (out.text.length > 600) {
+    const more = el("button", { type: "button", class: "more", text: `Show all ${out.text.length.toLocaleString()} characters` });
+    more.addEventListener("click", () => ans.replaceChildren(out.text));
+    ans.replaceChildren(`${out.text.slice(0, 600).replace(/\s+\S*$/, "")}… `, more);
+  } else ans.replaceChildren(out.text);
+  $("ask-cites").replaceChildren(out.citations.length ? "Cites " : "Cites nothing.", ...(out.citations.length ? [idList(out.citations), "."] : []));
+  const shown = Object.entries(out.gates).filter(([g]) => g !== "abstention");
+  const failed = shown.filter(([, h]) => !h).length;
+  const v = $("ask-verdict");
+  v.className = `verdict-line ${failed ? "fail" : "pass"}`;
+  v.textContent = failed ? `${failed} of ${shown.length} checks fail.` : `All ${shown.length} checks that apply hold.`;
+  const ul = $("ask-gates");
+  ul.replaceChildren(
+    ...shown.map(([g, h]) =>
+      el("li", { class: h ? "ok" : "bad" }, el("span", { class: "glyph", "aria-hidden": "true", text: h ? "✓" : "✕" }), el("span", { text: CHECK_NAMES[g] }), el("span", { class: "held", text: h ? "holds" : "fails" })),
+    ),
+  );
+  $("ask-result").hidden = false;
+
+  const steps = [];
+  let extractDoc = null;
+  for (const t of out.trace) {
+    if (t.kind === "retrieve") {
+      const chips = el("ol", { class: "rank" });
+      for (const r of t.ranked) chips.append(el("li", { class: t.kept.includes(r.id) ? "kept" : "cut" }, el("code", { text: r.id }), el("span", { text: r.score.toFixed(2) })));
+      const docs = el("ol", { class: "docs" }, ...t.kept.map((id) => askChunk(id, cited.has(id) ? ["retrieved", "cited"] : ["retrieved"], false)));
+      steps.push(step(`Retrieve: score all ${t.total} passages by query-term IDF`, t.us,
+        el("p", { class: "step-p" }, "Query terms: ", el("span", { class: "terms", text: t.query_terms.join(" ") || "none" })),
+        chips,
+        el("p", { class: "step-p", text: `Top ${t.ranked.length} shown. Kept ${t.kept.length} (${t.chars} characters). Stopped: ${t.stop || "ran out of passages"}.` }),
+        docs));
+    } else if (t.kind === "extract.doc") {
+      extractDoc = t;
+    } else if (t.kind === "extract") {
+      const ul = el("ul", { class: "sents" });
+      for (const s of t.sentences) ul.append(el("li", { class: s.kept ? "kept" : "" }, el("span", { class: "ov", text: `${s.overlap}` }), el("span", { text: s.text })));
+      steps.push(step(["Extract from ", el("code", { text: extractDoc.id }), ": sentences by query-word overlap"], (extractDoc.us || 0) + t.us, ul));
+    } else if (t.kind === "answer") {
+      steps.push(step("Answer out", t.us, el("p", { class: "step-p" }, "Cites ", idList(t.citations), ". Reports reading ", idList(t.retrieved_ids), ".")));
+    } else if (t.kind === "grade.start") {
+      steps.push(step(["Grade with ", el("code", { text: "runner.grade" })], null));
+    } else if (t.kind === "scores") {
+      const sc = Object.entries(t.scores).filter(([k]) => k !== "citation_recall" && k !== "retrieval_recall").map(([k, v]) => `${k.replace("_", " ")} ${v.toFixed(2)}`).join(", ");
+      steps.push(step("Scores, reported but never decide a pass", t.us, el("p", { class: "step-p", text: `${sc}. Recall needs an answer key and is not shown.` })));
+    } else if (t.kind === "gate" && t.gate !== "abstention") {
+      steps.push(el("li", { class: "step gate-step" }, el("div", { class: `gate ${t.held ? "ok" : "bad"}` },
+        el("span", { class: "glyph", "aria-hidden": "true", text: t.held ? "✓" : "✕" }),
+        el("span", { text: CHECK_NAMES[t.gate] }),
+        el("span", { class: "held", text: `${t.held ? "holds" : "fails"} · ${fmtUs(t.us)}` }))));
+    }
+  }
+  $("ask-steps").replaceChildren(...steps);
+  const total = out.trace.reduce((a, t) => a + (t.us || 0), 0);
+  $("ask-trace-sub").textContent = `Recorded just now in this tab: ${fmtUs(total)} from question to verdict. Every passage is quoted as filed.`;
+}
+
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "ask-form") return;
+  e.preventDefault();
+  const q = $("ask-q").value.trim();
+  if (!q) return;
+  if (!ASK) await asking;
+  if (!ASK) return;
+  $("ask-go").disabled = true;
+  try {
+    renderAsk(JSON.parse(ASK.mod.ask(q)));
+  } catch (err) {
+    $("ask-status").textContent = `The agent raised an error: ${err.message}`;
+  } finally {
+    $("ask-go").disabled = false;
+  }
+});

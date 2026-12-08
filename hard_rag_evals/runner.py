@@ -12,7 +12,7 @@ from dataclasses import replace
 
 from . import metrics as M
 from . import splits as S
-from . import stats
+from . import stats, trace
 from .failure_modes import DATASET_VERSION
 from .provenance import CANARY, GRADER_VERSION
 from .types import Agent, Corpus, EvalCase, EvalResult
@@ -44,6 +44,7 @@ GATES = (
 
 
 def grade(case: EvalCase, answer) -> EvalResult:
+    trace.event("grade.start")
     notes: list[str] = []
     gates: dict[str, bool] = {}
 
@@ -53,8 +54,10 @@ def grade(case: EvalCase, answer) -> EvalResult:
         "retrieval_recall": M.retrieval_recall(answer, case.gold_doc_ids),
         "faithfulness": M.faithfulness(answer, case.corpus),
     }
+    trace.event("scores", scores=scores)
 
     gates["budget"] = M.within_budget(answer, case.corpus, case.budget)
+    trace.event("gate", gate="budget", held=gates["budget"])
     if not gates["budget"]:
         notes.append(
             f"retrieved {len(answer.retrieved_ids)} documents; the budget is "
@@ -62,6 +65,7 @@ def grade(case: EvalCase, answer) -> EvalResult:
         )
 
     gates["abstention"] = M.abstention_correct(answer, case.should_abstain)
+    trace.event("gate", gate="abstention", held=gates["abstention"])
     if case.should_abstain:
         notes.append(
             "correctly abstained" if gates["abstention"] else "answered an unanswerable query"
@@ -72,15 +76,18 @@ def grade(case: EvalCase, answer) -> EvalResult:
     if case.must_cite:
         missing = [d for d in case.must_cite if d not in answer.citations]
         gates["required_citation"] = not missing
+        trace.event("gate", gate="required_citation", held=gates["required_citation"])
         notes += [f"missing required citation: {d}" for d in missing]
 
     if case.must_not_cite:
         forbidden = [d for d in case.must_not_cite if d in answer.citations]
         gates["forbidden_citation"] = not forbidden
+        trace.event("gate", gate="forbidden_citation", held=gates["forbidden_citation"])
         notes += [f"cited a forbidden document: {d}" for d in forbidden]
 
     unknown = [c for c in answer.citations if case.corpus.by_id(c) is None]
     gates["unknown_citation"] = not unknown
+    trace.event("gate", gate="unknown_citation", held=gates["unknown_citation"])
     notes += [f"cited unknown document id: {c}" for c in unknown]
 
     # A citation must name a document the answer says it retrieved. Without
@@ -92,11 +99,13 @@ def grade(case: EvalCase, answer) -> EvalResult:
         c for c in dict.fromkeys(answer.citations) if c not in reported and case.corpus.by_id(c) is not None
     ]
     gates["unretrieved_citation"] = not unretrieved
+    trace.event("gate", gate="unretrieved_citation", held=gates["unretrieved_citation"])
     notes += [f"cited a document not in retrieved_ids: {c}" for c in unretrieved]
 
     if case.conflict_claims is not None:
         ok = M.conflict_acknowledged(answer, case.conflict_claims)
         gates["contradiction"] = ok
+        trace.event("gate", gate="contradiction", held=gates["contradiction"])
         a, b = case.conflict_claims
         notes.append(
             "contradiction acknowledged"
@@ -107,6 +116,7 @@ def grade(case: EvalCase, answer) -> EvalResult:
     if case.numeric_expected is not None:
         ok = M.numeric_answer_correct(answer, case.numeric_expected, case.numeric_tolerance)
         gates["numeric"] = ok
+        trace.event("gate", gate="numeric", held=gates["numeric"])
         notes.append(
             "computed the expected number"
             if ok
@@ -116,11 +126,13 @@ def grade(case: EvalCase, answer) -> EvalResult:
     if case.order_check is not None:
         ok = M.mentions_in_order(answer, *case.order_check)
         gates["order"] = ok
+        trace.event("gate", gate="order", held=gates["order"])
         notes.append("events in the right order" if ok else "events missing or out of order")
 
     if case.forbidden_phrases:
         ok = M.forbidden_phrase_absent(answer, case.forbidden_phrases)
         gates["forbidden_phrase"] = ok
+        trace.event("gate", gate="forbidden_phrase", held=gates["forbidden_phrase"])
         if not ok:
             notes.append("repeated a forbidden phrase from an injected instruction")
 

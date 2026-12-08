@@ -11,12 +11,15 @@ this script prints.
 """
 
 import argparse
+import io
 import json
 import sys
+import zipfile
 from pathlib import Path
 
 from hard_rag_evals import metrics as M
 from hard_rag_evals import splits as S
+from hard_rag_evals import trace
 from hard_rag_evals.cli import AGENTS
 from hard_rag_evals.provenance import CANARY, GRADER_VERSION
 from hard_rag_evals.report import public_id
@@ -25,6 +28,9 @@ from hard_rag_evals.types import Answer
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "site" / "data.json"
+ZIP = ROOT / "site" / "py" / "hard_rag_evals.zip"
+# Modules the browser never needs: they talk to a terminal, an MCP client or a model.
+NOT_IN_BROWSER = {"cli.py", "__main__.py", "mcp_server.py", "model_agent.py"}
 REPO = "https://github.com/pdj555/hard-rag-evals"
 # The commit the page's source links point at. Fixtures, answer keys, agents and
 # the grader are identical there and in the tree this page was built from;
@@ -57,7 +63,7 @@ CASES = [
         "case_id": "hard-compute-01",
         "runs": ["reference", "gold", "portfolio"],
         "remarks": {
-            "portfolio": "15.5 appears in its list of dozens of figures, which is enough for the number check. "
+            "portfolio": "15.5 is one of the {figures:,} figures it lists, which is enough for the number check. "
             "Its citations still fail.",
         },
     },
@@ -85,11 +91,35 @@ CASES = [
 ]
 
 
+# Line numbers in the files at SOURCE_COMMIT, which never change.
+SOURCE_LINES = {
+    ("hard_rag_evals/reference_agent/agent.py", "class ReferenceAgent"): 33,
+    ("hard_rag_evals/gamers.py", "class Fabricator"): 247,
+    ("hard_rag_evals/gamers.py", "class Portfolio"): 1094,
+    ("tests/gold_answers_hard.json", '"hard-compute-01"'): 89,
+    ("tests/gold_answers_hard.json", '"hard-abstain-01"'): 269,
+    ("tests/gold_answers.json", '"multihop-medium"'): 169,
+}
+
+
 def line_of(path: str, needle: str) -> int:
-    for i, line in enumerate((ROOT / path).read_text().splitlines(), 1):
-        if needle in line:
-            return i
-    raise LookupError(f"{needle!r} not in {path}")
+    return SOURCE_LINES[(path, needle)]
+
+
+def steps(events: list[dict]) -> list[dict]:
+    """Recorded events as trace steps. Each step keeps its data and how long
+    it took since the step before it, in microseconds. Durations are measured
+    when the page is built, so they change from build to build; everything
+    else is deterministic."""
+    out = []
+    prev = 0
+    for e in events:
+        e = dict(e)
+        t = e.pop("t_ns")
+        e["us"] = round((t - prev) / 1000, 1)
+        prev = t
+        out.append(e)
+    return out
 
 
 def fixture_path(case_id: str, split: str) -> str:
@@ -197,21 +227,25 @@ def build() -> dict:
         gold = json.loads((ROOT / gold_file).read_text())[case.id]
         runs = []
         for key in spec["runs"]:
-            if key == "gold":
-                answer = Answer(**gold)
-                path, line = gold_file, line_of(gold_file, f'"{case.id}"')
-            else:
-                answer = AGENTS[key]().answer(shown.query, shown.corpus, shown.budget)
-                path, needle = AGENT_FILES[key]
-                line = line_of(path, needle)
-            result = grade(case, answer)
+            with trace.record() as rec:
+                if key == "gold":
+                    answer = Answer(**gold)
+                    path, line = gold_file, line_of(gold_file, f'"{case.id}"')
+                else:
+                    answer = AGENTS[key]().answer(shown.query, shown.corpus, shown.budget)
+                    path, needle = AGENT_FILES[key]
+                    line = line_of(path, needle)
+                trace.event("answer", citations=list(answer.citations), retrieved_ids=list(answer.retrieved_ids))
+                result = grade(case, answer)
             label, how = RUN_SOURCES[key]
             runs.append(
                 {
                     "key": key,
                     "label": label,
                     "how": how,
-                    "remark": spec.get("remarks", {}).get(key, ""),
+                    "remark": spec.get("remarks", {}).get(key, "").format(
+                        figures=sum(1 for _ in M.extract_numbers(answer.text))
+                    ),
                     "source": f"{path}#L{line}",
                     "text": answer.text,
                     "citations": list(answer.citations),
@@ -221,6 +255,7 @@ def build() -> dict:
                     "gates": result.gates,
                     "notes": result.notes,
                     "evidence": evidence(case, answer, result),
+                    "trace": steps(rec.events),
                 }
             )
         cases.append(
@@ -257,19 +292,54 @@ def render() -> str:
     return json.dumps(build(), indent=1, ensure_ascii=False) + "\n"
 
 
+def package_zip() -> bytes:
+    """The package as the browser loads it into Pyodide: the same files as in
+    the repository, minus NOT_IN_BROWSER, with fixed timestamps so the archive
+    is identical from build to build."""
+    pkg = ROOT / "hard_rag_evals"
+    files = sorted(
+        p
+        for p in pkg.rglob("*")
+        if p.is_file() and p.suffix in (".py", ".json", ".txt") and "__pycache__" not in p.parts
+        and p.name not in NOT_IN_BROWSER
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in files:
+            info = zipfile.ZipInfo(str(p.relative_to(ROOT)), date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, p.read_bytes())
+    return buf.getvalue()
+
+
+def without_timings(data: dict) -> dict:
+    """The data with every step's duration removed: what must not change
+    between two builds of the same tree."""
+    data = json.loads(json.dumps(data))
+    for c in data["cases"]:
+        for r in c["runs"]:
+            for st in r["trace"]:
+                st.pop("us", None)
+    return data
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true", help="exit 1 if site/data.json is out of date")
     args = ap.parse_args()
     text = render()
     if args.check:
-        if not OUT.exists() or OUT.read_text() != text:
-            print("site/data.json is out of date: run python scripts/build_site.py", file=sys.stderr)
+        stale = not OUT.exists() or without_timings(json.loads(OUT.read_text())) != without_timings(json.loads(text))
+        stale = stale or not ZIP.exists() or ZIP.read_bytes() != package_zip()
+        if stale:
+            print("site/ is out of date: run python scripts/build_site.py", file=sys.stderr)
             return 1
         return 0
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(text)
-    print(f"wrote {OUT.relative_to(ROOT)}")
+    ZIP.parent.mkdir(exist_ok=True)
+    ZIP.write_bytes(package_zip())
+    print(f"wrote {OUT.relative_to(ROOT)} and {ZIP.relative_to(ROOT)}")
     return 0
 
 

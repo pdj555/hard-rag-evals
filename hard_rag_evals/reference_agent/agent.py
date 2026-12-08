@@ -11,6 +11,7 @@ Beat its score and you have earned the improvement.
 
 import re
 
+from .. import trace
 from ..retrieval import retrieve, tokenize
 from ..types import Answer, Corpus, RetrievalBudget
 
@@ -27,7 +28,10 @@ def _top_sentences(text: str, query: str, k: int) -> list[str]:
         overlap = len(qterms & set(tokenize(s)))
         scored.append((overlap, s))
     scored.sort(key=lambda x: (-x[0], x[1]))
-    return [s for o, s in scored[:k] if o > 0]
+    kept = [s for o, s in scored[:k] if o > 0]
+    if trace.active():
+        trace.event("extract", sentences=[{"text": s, "overlap": o, "kept": s in kept} for o, s in scored])
+    return kept
 
 
 class ReferenceAgent:
@@ -46,6 +50,7 @@ class ReferenceAgent:
         parts: list[str] = []
         cited: list[str] = []
         for doc in docs:
+            trace.event("extract.doc", id=doc.id)
             sents = _top_sentences(doc.text, query, self.sentences_per_doc)
             if not sents:
                 continue
