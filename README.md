@@ -8,6 +8,18 @@ across 42 cases covering 14 ways an agent answering from documents can go wrong,
   <img alt="42 cases by tier. The reference agent passes 6 of 12 easy, 2 of 12 medium, 1 of 13 hard, 0 of 5 brutal. Thirteen scripted cheap agents, none of which reads the documents any better, pass 21 of the 33 cases the reference agent fails, at least one agent per case." src="docs/assets/hero-light.svg" width="100%">
 </picture>
 
+## Try it
+
+[Open the live demo](https://hard-rag-evals.vercel.app/site/index.html) to compare a scripted answer with the answer key. The grader shows which checks failed and the source documents behind each verdict.
+
+From a checkout with Python 3.13 or newer, run the built-in reference baseline:
+
+```bash
+python -m hard_rag_evals run --agent reference --json > report.json
+```
+
+Expect **9 of 42** passing cases and exit status **1**: the run completed, but some cases failed. The JSON report records the failed checks, grader version, dataset version, and shuffle seed. This is a scripted baseline on this suite, not a benchmark result for a language model. It needs no API key or network access.
+
 ## The numbers
 
 The suite has 42 cases in four tiers: 12 easy, 12 medium, 13 hard, 5 brutal. Twelve of the 14 failure modes build one case at easy, medium, and hard. Adversarial retrieval builds 2 cases and compositional builds 4.
