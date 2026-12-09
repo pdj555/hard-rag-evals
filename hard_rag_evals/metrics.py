@@ -100,6 +100,14 @@ def conflict_acknowledged(answer: Answer, claims: tuple[str, str]) -> bool:
     return False
 
 
+def states_reversed_day_transition(answer: Answer, old: str, new: str) -> bool:
+    """Recognize an explicit reversed “from NEW [days] to OLD [days]”."""
+    new_amount = re.escape(new)
+    old_amount = re.escape(old)
+    pattern = rf"\bfrom[ \t]+{new_amount}(?:[ -]days?)?[ \t]+to[ \t]+{old_amount}\b"
+    return re.search(pattern, answer.text, re.IGNORECASE) is not None
+
+
 def within_budget(answer: Answer, corpus: Corpus, budget: RetrievalBudget) -> bool:
     """True when the documents the answer says it retrieved fit the case's
     budget: no more than max_docs of them, and no more than max_chars of text
