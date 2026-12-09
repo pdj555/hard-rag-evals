@@ -80,3 +80,20 @@ def test_compositional_temporal_stale_is_solvable():
     case = CASES["compositional-temporal-stale"]
     assert "doc-ret-2023" in case.must_not_cite
     assert grade(case, _gold(case.id)).passed
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("The refund window changed from 30 to 14 days.", True),
+        ("The refund window is 14 days. It used to be 30 days.", False),
+        ("The refund window changed from 14 to 30 days.", False),
+        ("The older refund policy gave 30 days, whereas the newer policy gives 14 days.", True),
+    ],
+)
+def test_refund_conflict_distinguishes_policy_direction(text, expected):
+    # Hold citations, reported retrieval and abstention fixed across all answers.
+    case = CASES["contradiction-easy"]
+    result = grade(case, replace(_gold(case.id), text=text))
+    assert result.gates["contradiction"] == expected
+    assert result.passed == expected

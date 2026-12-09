@@ -1,6 +1,6 @@
 # Eval report: reference-agent
 
-**9/42 cases passed.** Grader version 1.4.0, dataset version 343cfc03b4b0. Documents shuffled with seed 2026.
+**9/42 cases passed.** Grader version 1.5.0, dataset version 343cfc03b4b0. Documents shuffled with seed 2026.
 
 Intervals are exact 95% Clopper-Pearson intervals on the pass rate.
 

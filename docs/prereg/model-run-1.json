@@ -12,7 +12,7 @@
     "max_tokens": 8192,
     "max_attempts": 2,
     "prompt_sha256": "0758eccbe032a6b5ddb1d0783588eb196df6b5df6b3f045e761f71ddc518ea44",
-    "grader_version": "1.4.0",
+    "grader_version": "1.5.0",
     "dataset_version": "343cfc03b4b0607a16bd8082e28980b06f76952370a208084c1bbfcf820a48a6",
     "best_surface_heuristic": "overlap-document"
   },
