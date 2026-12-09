@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "site",
+  "functions": {
+    "api/ask.py": {
+      "maxDuration": 120,
+      "excludeFiles": "{tests/**,docs/**,examples/**,scripts/**,site/py/**,site/data.json,.github/**}"
+    }
+  }
+}

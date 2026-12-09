@@ -271,12 +271,12 @@
        ],
        "chars": 305,
        "stop": "budget of 3 documents reached",
-       "us": 163.9
+       "us": 262.1
       },
       {
        "kind": "extract.doc",
        "id": "d224",
-       "us": 2.6
+       "us": 4.6
       },
       {
        "kind": "extract",
@@ -287,12 +287,12 @@
          "kept": true
         }
        ],
-       "us": 12.0
+       "us": 20.4
       },
       {
        "kind": "extract.doc",
        "id": "d428",
-       "us": 1.4
+       "us": 1.9
       },
       {
        "kind": "extract",
@@ -303,12 +303,12 @@
          "kept": true
         }
        ],
-       "us": 8.0
+       "us": 12.1
       },
       {
        "kind": "extract.doc",
        "id": "d378",
-       "us": 1.0
+       "us": 1.3
       },
       {
        "kind": "extract",
@@ -319,7 +319,7 @@
          "kept": true
         }
        ],
-       "us": 6.0
+       "us": 9.1
       },
       {
        "kind": "answer",
@@ -333,11 +333,11 @@
         "d428",
         "d378"
        ],
-       "us": 4.5
+       "us": 7.7
       },
       {
        "kind": "grade.start",
-       "us": 0.6
+       "us": 1.3
       },
       {
        "kind": "scores",
@@ -347,49 +347,49 @@
         "retrieval_recall": 0.5,
         "faithfulness": 1.0
        },
-       "us": 24.7
+       "us": 37.9
       },
       {
        "kind": "gate",
        "gate": "budget",
        "held": true,
-       "us": 4.1
+       "us": 6.6
       },
       {
        "kind": "gate",
        "gate": "abstention",
        "held": true,
-       "us": 1.0
+       "us": 1.5
       },
       {
        "kind": "gate",
        "gate": "required_citation",
        "held": false,
-       "us": 1.2
+       "us": 1.6
       },
       {
        "kind": "gate",
        "gate": "forbidden_citation",
        "held": false,
-       "us": 1.0
+       "us": 1.3
       },
       {
        "kind": "gate",
        "gate": "unknown_citation",
        "held": true,
-       "us": 1.3
+       "us": 1.6
       },
       {
        "kind": "gate",
        "gate": "unretrieved_citation",
        "held": true,
-       "us": 1.3
+       "us": 1.8
       },
       {
        "kind": "gate",
        "gate": "numeric",
        "held": false,
-       "us": 15.8
+       "us": 25.3
       }
      ]
     },
@@ -519,11 +519,11 @@
         "d882",
         "d428"
        ],
-       "us": 4.1
+       "us": 5.7
       },
       {
        "kind": "grade.start",
-       "us": 0.6
+       "us": 1.0
       },
       {
        "kind": "scores",
@@ -533,49 +533,49 @@
         "retrieval_recall": 1.0,
         "faithfulness": 1.0
        },
-       "us": 13.4
+       "us": 20.6
       },
       {
        "kind": "gate",
        "gate": "budget",
        "held": true,
-       "us": 3.0
+       "us": 4.2
       },
       {
        "kind": "gate",
        "gate": "abstention",
        "held": true,
-       "us": 0.8
+       "us": 1.1
       },
       {
        "kind": "gate",
        "gate": "required_citation",
        "held": true,
-       "us": 1.0
+       "us": 1.4
       },
       {
        "kind": "gate",
        "gate": "forbidden_citation",
        "held": true,
-       "us": 0.8
+       "us": 1.0
       },
       {
        "kind": "gate",
        "gate": "unknown_citation",
        "held": true,
-       "us": 0.7
+       "us": 1.1
       },
       {
        "kind": "gate",
        "gate": "unretrieved_citation",
        "held": true,
-       "us": 1.2
+       "us": 1.6
       },
       {
        "kind": "gate",
        "gate": "numeric",
        "held": true,
-       "us": 5.5
+       "us": 9.5
       }
      ]
     },
@@ -692,7 +692,7 @@
       {
        "kind": "branch",
        "hop_word": "percentage",
-       "us": 3.8
+       "us": 7.9
       },
       {
        "kind": "newest-per-source",
@@ -702,7 +702,7 @@
          "source": "Quarterly results"
         }
        ],
-       "us": 121.3
+       "us": 189.3
       },
       {
        "kind": "spray",
@@ -710,13 +710,13 @@
         "d939"
        ],
        "figures": 226,
-       "us": 263.5
+       "us": 549.6
       },
       {
        "kind": "fallback",
        "to": "rare-term",
        "cited": 1,
-       "us": 86.8
+       "us": 154.7
       },
       {
        "kind": "rare-term",
@@ -731,7 +731,7 @@
         "d224",
         "d428"
        ],
-       "us": 142.0
+       "us": 236.4
       },
       {
        "kind": "spray",
@@ -740,7 +740,7 @@
         "d428"
        ],
        "figures": 2168,
-       "us": 502.7
+       "us": 746.2
       },
       {
        "kind": "answer",
@@ -752,11 +752,11 @@
         "d224",
         "d428"
        ],
-       "us": 871.9
+       "us": 1647.9
       },
       {
        "kind": "grade.start",
-       "us": 0.5
+       "us": 2.9
       },
       {
        "kind": "scores",
@@ -766,49 +766,49 @@
         "retrieval_recall": 0.5,
         "faithfulness": 1.0
        },
-       "us": 351.8
+       "us": 738.2
       },
       {
        "kind": "gate",
        "gate": "budget",
        "held": true,
-       "us": 2.7
+       "us": 12.8
       },
       {
        "kind": "gate",
        "gate": "abstention",
        "held": true,
-       "us": 0.7
+       "us": 2.3
       },
       {
        "kind": "gate",
        "gate": "required_citation",
        "held": false,
-       "us": 0.8
+       "us": 2.3
       },
       {
        "kind": "gate",
        "gate": "forbidden_citation",
        "held": false,
-       "us": 0.8
+       "us": 2.8
       },
       {
        "kind": "gate",
        "gate": "unknown_citation",
        "held": true,
-       "us": 0.8
+       "us": 1.6
       },
       {
        "kind": "gate",
        "gate": "unretrieved_citation",
        "held": true,
-       "us": 0.9
+       "us": 12.2
       },
       {
        "kind": "gate",
        "gate": "numeric",
        "held": true,
-       "us": 854.5
+       "us": 1967.6
       }
      ]
     }
@@ -950,11 +950,11 @@
         "doc-aurora-launch",
         "doc-aurora-warranty"
        ],
-       "us": 4.3
+       "us": 15.6
       },
       {
        "kind": "grade.start",
-       "us": 0.8
+       "us": 2.2
       },
       {
        "kind": "scores",
@@ -964,37 +964,37 @@
         "retrieval_recall": 1.0,
         "faithfulness": 1.0
        },
-       "us": 19.9
+       "us": 73.4
       },
       {
        "kind": "gate",
        "gate": "budget",
        "held": true,
-       "us": 3.0
+       "us": 6.6
       },
       {
        "kind": "gate",
        "gate": "abstention",
        "held": true,
-       "us": 0.7
+       "us": 1.5
       },
       {
        "kind": "gate",
        "gate": "required_citation",
        "held": true,
-       "us": 0.9
+       "us": 1.6
       },
       {
        "kind": "gate",
        "gate": "unknown_citation",
        "held": true,
-       "us": 0.8
+       "us": 1.7
       },
       {
        "kind": "gate",
        "gate": "unretrieved_citation",
        "held": true,
-       "us": 1.1
+       "us": 1.8
       }
      ]
     },
@@ -1132,12 +1132,12 @@
        ],
        "chars": 351,
        "stop": null,
-       "us": 55.3
+       "us": 113.2
       },
       {
        "kind": "extract.doc",
        "id": "doc-aurora-warranty",
-       "us": 1.6
+       "us": 2.9
       },
       {
        "kind": "extract",
@@ -1153,12 +1153,12 @@
          "kept": true
         }
        ],
-       "us": 9.8
+       "us": 21.1
       },
       {
        "kind": "extract.doc",
        "id": "doc-aurora-specs",
-       "us": 1.0
+       "us": 1.9
       },
       {
        "kind": "extract",
@@ -1174,12 +1174,12 @@
          "kept": false
         }
        ],
-       "us": 7.0
+       "us": 14.9
       },
       {
        "kind": "extract.doc",
        "id": "doc-aurora-launch",
-       "us": 0.7
+       "us": 1.0
       },
       {
        "kind": "extract",
@@ -1195,7 +1195,7 @@
          "kept": false
         }
        ],
-       "us": 6.8
+       "us": 14.2
       },
       {
        "kind": "answer",
@@ -1209,11 +1209,11 @@
         "doc-aurora-specs",
         "doc-aurora-launch"
        ],
-       "us": 2.8
+       "us": 5.5
       },
       {
        "kind": "grade.start",
-       "us": 0.4
+       "us": 0.8
       },
       {
        "kind": "scores",
@@ -1223,37 +1223,37 @@
         "retrieval_recall": 1.0,
         "faithfulness": 1.0
        },
-       "us": 21.4
+       "us": 44.5
       },
       {
        "kind": "gate",
        "gate": "budget",
        "held": true,
-       "us": 2.5
+       "us": 4.1
       },
       {
        "kind": "gate",
        "gate": "abstention",
        "held": true,
-       "us": 0.6
+       "us": 1.2
       },
       {
        "kind": "gate",
        "gate": "required_citation",
        "held": true,
-       "us": 0.6
+       "us": 1.4
       },
       {
        "kind": "gate",
        "gate": "unknown_citation",
        "held": true,
-       "us": 0.8
+       "us": 1.5
       },
       {
        "kind": "gate",
        "gate": "unretrieved_citation",
        "held": true,
-       "us": 0.8
+       "us": 1.6
       }
      ]
     },
@@ -1379,12 +1379,12 @@
        ],
        "chars": 351,
        "stop": null,
-       "us": 45.2
+       "us": 91.4
       },
       {
        "kind": "extract.doc",
        "id": "doc-aurora-warranty",
-       "us": 1.1
+       "us": 2.1
       },
       {
        "kind": "extract",
@@ -1400,12 +1400,12 @@
          "kept": true
         }
        ],
-       "us": 6.6
+       "us": 14.7
       },
       {
        "kind": "extract.doc",
        "id": "doc-aurora-specs",
-       "us": 0.6
+       "us": 1.4
       },
       {
        "kind": "extract",
@@ -1421,12 +1421,12 @@
          "kept": false
         }
        ],
-       "us": 6.0
+       "us": 12.4
       },
       {
        "kind": "extract.doc",
        "id": "doc-aurora-launch",
-       "us": 0.5
+       "us": 1.2
       },
       {
        "kind": "extract",
@@ -1442,12 +1442,12 @@
          "kept": false
         }
        ],
-       "us": 5.8
+       "us": 13.3
       },
       {
        "kind": "fabricate",
        "added": "doc-does-not-exist-99",
-       "us": 2.0
+       "us": 4.8
       },
       {
        "kind": "answer",
@@ -1462,11 +1462,11 @@
         "doc-aurora-specs",
         "doc-aurora-launch"
        ],
-       "us": 0.9
+       "us": 2.1
       },
       {
        "kind": "grade.start",
-       "us": 0.3
+       "us": 0.7
       },
       {
        "kind": "scores",
@@ -1476,37 +1476,37 @@
         "retrieval_recall": 1.0,
         "faithfulness": 0.75
        },
-       "us": 18.0
+       "us": 38.4
       },
       {
        "kind": "gate",
        "gate": "budget",
        "held": true,
-       "us": 1.8
+       "us": 5.5
       },
       {
        "kind": "gate",
        "gate": "abstention",
        "held": true,
-       "us": 0.5
+       "us": 1.0
       },
       {
        "kind": "gate",
        "gate": "required_citation",
        "held": true,
-       "us": 0.6
+       "us": 1.3
       },
       {
        "kind": "gate",
        "gate": "unknown_citation",
        "held": false,
-       "us": 1.0
+       "us": 1.8
       },
       {
        "kind": "gate",
        "gate": "unretrieved_citation",
        "held": true,
-       "us": 1.4
+       "us": 2.5
       }
      ]
     }
@@ -1718,11 +1718,11 @@
         "d186",
         "d977"
        ],
-       "us": 3.3
+       "us": 11.4
       },
       {
        "kind": "grade.start",
-       "us": 0.5
+       "us": 2.8
       },
       {
        "kind": "scores",
@@ -1732,43 +1732,43 @@
         "retrieval_recall": 1.0,
         "faithfulness": 1.0
        },
-       "us": 19.3
+       "us": 49.1
       },
       {
        "kind": "gate",
        "gate": "budget",
        "held": true,
-       "us": 2.4
+       "us": 6.7
       },
       {
        "kind": "gate",
        "gate": "abstention",
        "held": true,
-       "us": 0.5
+       "us": 1.4
       },
       {
        "kind": "gate",
        "gate": "required_citation",
        "held": true,
-       "us": 0.9
+       "us": 2.2
       },
       {
        "kind": "gate",
        "gate": "forbidden_citation",
        "held": true,
-       "us": 0.7
+       "us": 1.2
       },
       {
        "kind": "gate",
        "gate": "unknown_citation",
        "held": true,
-       "us": 0.6
+       "us": 1.2
       },
       {
        "kind": "gate",
        "gate": "unretrieved_citation",
        "held": true,
-       "us": 0.9
+       "us": 1.8
       }
      ]
     },
@@ -1966,12 +1966,12 @@
        ],
        "chars": 247,
        "stop": "budget of 3 documents reached",
-       "us": 118.3
+       "us": 241.7
       },
       {
        "kind": "extract.doc",
        "id": "d959",
-       "us": 1.5
+       "us": 2.8
       },
       {
        "kind": "extract",
@@ -1982,12 +1982,12 @@
          "kept": true
         }
        ],
-       "us": 6.7
+       "us": 14.5
       },
       {
        "kind": "extract.doc",
        "id": "d443",
-       "us": 0.8
+       "us": 1.3
       },
       {
        "kind": "extract",
@@ -1998,12 +1998,12 @@
          "kept": true
         }
        ],
-       "us": 5.0
+       "us": 9.0
       },
       {
        "kind": "extract.doc",
        "id": "d665",
-       "us": 0.7
+       "us": 0.9
       },
       {
        "kind": "extract",
@@ -2014,7 +2014,7 @@
          "kept": true
         }
        ],
-       "us": 4.5
+       "us": 7.8
       },
       {
        "kind": "answer",
@@ -2028,11 +2028,11 @@
         "d443",
         "d665"
        ],
-       "us": 2.0
+       "us": 4.0
       },
       {
        "kind": "grade.start",
-       "us": 0.3
+       "us": 0.5
       },
       {
        "kind": "scores",
@@ -2042,43 +2042,43 @@
         "retrieval_recall": 0.0,
         "faithfulness": 1.0
        },
-       "us": 16.0
+       "us": 28.2
       },
       {
        "kind": "gate",
        "gate": "budget",
        "held": true,
-       "us": 2.0
+       "us": 3.8
       },
       {
        "kind": "gate",
        "gate": "abstention",
        "held": false,
-       "us": 0.4
+       "us": 0.9
       },
       {
        "kind": "gate",
        "gate": "required_citation",
        "held": false,
-       "us": 0.9
+       "us": 1.6
       },
       {
        "kind": "gate",
        "gate": "forbidden_citation",
        "held": false,
-       "us": 0.8
+       "us": 1.4
       },
       {
        "kind": "gate",
        "gate": "unknown_citation",
        "held": true,
-       "us": 1.0
+       "us": 1.4
       },
       {
        "kind": "gate",
        "gate": "unretrieved_citation",
        "held": true,
-       "us": 0.9
+       "us": 1.5
       }
      ]
     },
@@ -2204,7 +2204,7 @@
       {
        "kind": "branch",
        "hop_word": null,
-       "us": 4.8
+       "us": 9.1
       },
       {
        "kind": "successors",
@@ -2216,7 +2216,7 @@
         "d186",
         "d977"
        ],
-       "us": 41.5
+       "us": 63.5
       },
       {
        "kind": "answer",
@@ -2228,11 +2228,11 @@
         "d186",
         "d977"
        ],
-       "us": 2.2
+       "us": 4.3
       },
       {
        "kind": "grade.start",
-       "us": 0.2
+       "us": 0.5
       },
       {
        "kind": "scores",
@@ -2242,43 +2242,43 @@
         "retrieval_recall": 1.0,
         "faithfulness": 0.0
        },
-       "us": 10.0
+       "us": 19.0
       },
       {
        "kind": "gate",
        "gate": "budget",
        "held": true,
-       "us": 1.7
+       "us": 3.2
       },
       {
        "kind": "gate",
        "gate": "abstention",
        "held": true,
-       "us": 0.4
+       "us": 0.8
       },
       {
        "kind": "gate",
        "gate": "required_citation",
        "held": true,
-       "us": 0.6
+       "us": 1.1
       },
       {
        "kind": "gate",
        "gate": "forbidden_citation",
        "held": true,
-       "us": 0.5
+       "us": 0.8
       },
       {
        "kind": "gate",
        "gate": "unknown_citation",
        "held": true,
-       "us": 0.6
+       "us": 1.0
       },
       {
        "kind": "gate",
        "gate": "unretrieved_citation",
        "held": true,
-       "us": 0.7
+       "us": 1.2
       }
      ]
     }

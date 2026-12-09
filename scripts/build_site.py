@@ -11,10 +11,8 @@ this script prints.
 """
 
 import argparse
-import io
 import json
 import sys
-import zipfile
 from pathlib import Path
 
 from hard_rag_evals import metrics as M
@@ -28,9 +26,6 @@ from hard_rag_evals.types import Answer
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "site" / "data.json"
-ZIP = ROOT / "site" / "py" / "hard_rag_evals.zip"
-# Modules the browser never needs: they talk to a terminal, an MCP client or a model.
-NOT_IN_BROWSER = {"cli.py", "__main__.py", "mcp_server.py", "model_agent.py"}
 REPO = "https://github.com/pdj555/hard-rag-evals"
 # The commit the page's source links point at. Fixtures, answer keys, agents and
 # the grader are identical there and in the tree this page was built from;
@@ -292,26 +287,6 @@ def render() -> str:
     return json.dumps(build(), indent=1, ensure_ascii=False) + "\n"
 
 
-def package_zip() -> bytes:
-    """The package as the browser loads it into Pyodide: the same files as in
-    the repository, minus NOT_IN_BROWSER, with fixed timestamps so the archive
-    is identical from build to build."""
-    pkg = ROOT / "hard_rag_evals"
-    files = sorted(
-        p
-        for p in pkg.rglob("*")
-        if p.is_file() and p.suffix in (".py", ".json", ".txt") and "__pycache__" not in p.parts
-        and p.name not in NOT_IN_BROWSER
-    )
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in files:
-            info = zipfile.ZipInfo(str(p.relative_to(ROOT)), date_time=(1980, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(info, p.read_bytes())
-    return buf.getvalue()
-
-
 def without_timings(data: dict) -> dict:
     """The data with every step's duration removed: what must not change
     between two builds of the same tree."""
@@ -330,16 +305,13 @@ def main() -> int:
     text = render()
     if args.check:
         stale = not OUT.exists() or without_timings(json.loads(OUT.read_text())) != without_timings(json.loads(text))
-        stale = stale or not ZIP.exists() or ZIP.read_bytes() != package_zip()
         if stale:
             print("site/ is out of date: run python scripts/build_site.py", file=sys.stderr)
             return 1
         return 0
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(text)
-    ZIP.parent.mkdir(exist_ok=True)
-    ZIP.write_bytes(package_zip())
-    print(f"wrote {OUT.relative_to(ROOT)} and {ZIP.relative_to(ROOT)}")
+    print(f"wrote {OUT.relative_to(ROOT)}")
     return 0
 
 

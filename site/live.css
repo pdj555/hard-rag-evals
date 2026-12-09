@@ -1,0 +1,18 @@
+/* a live run: the step in progress blinks yellow; nothing else moves */
+.step.live::before { background: var(--mark); outline: 2px solid var(--ink); animation: blink 0.9s steps(2, jump-none) infinite; }
+@keyframes blink { 50% { background: var(--ink); } }
+.step-label { margin: 0.35rem 0 0; font-size: 0.78rem; color: var(--muted); }
+.thought { margin: 0.15rem 0 0; font-size: 0.9rem; color: var(--muted); white-space: pre-wrap; max-height: 9.5em; overflow: auto; border-left: 2px solid var(--hair); padding-left: 0.6rem; }
+.tool-input { font-size: 0.8rem; word-break: break-word; }
+.meter { margin: 0.3rem 0 0; font-size: 0.76rem; color: var(--muted); }
+.marks { white-space: nowrap; }
+.mark {
+  display: inline-block; min-width: 1.2em; margin-left: 0.15em; padding: 0 0.22em; vertical-align: super;
+  font: 700 0.66rem/1.35 var(--sans); text-align: center; text-decoration: none;
+  color: var(--ink); background: var(--mark);
+}
+.mark:hover { background: var(--ink); color: var(--mark); }
+.step .doc:focus { outline: 3px solid var(--ink); outline-offset: 2px; }
+.step .doc.cited { box-shadow: inset 6px 0 0 var(--mark); }
+mark.said { background: var(--mark); color: inherit; padding: 0 0.05em; }
+.step .doc.cited .doc-text { display: block; -webkit-line-clamp: unset; overflow: visible; }

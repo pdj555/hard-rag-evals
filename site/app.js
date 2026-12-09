@@ -358,8 +358,8 @@ function renderColophon() {
     el(
       "p",
       {},
-      "Every answer here is either a hand-written answer key from the repository's tests or the output of a scripted agent in the package. " +
-        "No language model was run. Each verdict is what ",
+      "In the three cases, every answer is either a hand-written answer key from the repository's tests or the output of a scripted agent in the package, " +
+        "and no language model was run. Each verdict is what ",
       el("a", { href: blob("hard_rag_evals/runner.py#L46"), text: "runner.grade" }),
       " returns for that answer, computed by ",
       el("a", { href: blob("scripts/build_site.py", "main"), text: "scripts/build_site.py" }),
@@ -378,15 +378,13 @@ function renderColophon() {
     el(
       "p",
       {},
-      "Ask Apple's 10-K runs the same package in this tab: Python 3.14 from ",
-      el("a", { href: "https://pyodide.org/", text: "Pyodide" }),
-      " loads ",
-      el("code", { text: "ReferenceAgent" }),
-      " and ",
-      el("code", { text: "runner.grade" }),
-      " and runs them over passages that ",
+      "Ask Apple's 10-K sends your question to ",
+      el("code", { text: "api/ask.py" }),
+      ", one server function. A language model, named in the trace, searches passages that ",
       el("a", { href: blob("scripts/build_corpus.py", "main"), text: "scripts/build_corpus.py" }),
-      " cut from the filing as filed on SEC EDGAR. Your question never leaves the page.",
+      " cut from the filing as filed on SEC EDGAR, using this package's retriever as its only tool, and cites what it read. ",
+      el("code", { text: "runner.grade" }),
+      " then judges the answer. The trace is the server's own event stream, shown as it arrives. Questions are not stored.",
     ),
     el("p", { class: "canary", text: d.canary }),
   );
@@ -473,156 +471,300 @@ fetch("data.json")
   });
 
 
-// ---- Ask: the repository's reference agent, in the browser, over Apple's 10-K ----
+// ---- Ask: a language model answers from Apple's 10-K, and every step streams in ----
 
-const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 const EXAMPLES = [
-  "When does the fiscal year end?",
-  "Where is the Company's manufacturing performed?",
-  "What was net income in 2026?",
   "How many full-time equivalent employees did the Company have?",
+  "What was net income in fiscal 2026?",
+  "Where is the Company's manufacturing performed?",
+  "How much did Apple spend on share repurchases?",
 ];
-let ASK = null; // { py, corpus, byId }
-let asking = null;
-
-function loadScript(src) {
-  return new Promise((ok, fail) => {
-    const s = document.createElement("script");
-    s.src = src;
-    s.onload = ok;
-    s.onerror = () => fail(new Error(`could not load ${src}`));
-    document.head.append(s);
-  });
-}
-
-async function bootAsk() {
-  const status = $("ask-status");
-  status.textContent = "Loading Python 3.14 (Pyodide, about 13 MB, once) and the 10-K passages…";
-  const t0 = performance.now();
-  const [corpus] = await Promise.all([
-    fetch("corpus/apple-10k.json").then((r) => r.json()),
-    window.loadPyodide ? null : loadScript(`${PYODIDE}pyodide.js`),
-  ]);
-  const py = await window.loadPyodide({ indexURL: PYODIDE });
-  const [zip, src] = await Promise.all([
-    fetch("py/hard_rag_evals.zip").then((r) => r.arrayBuffer()),
-    fetch("py/ask.py").then((r) => r.text()),
-  ]);
-  py.unpackArchive(zip, "zip");
-  py.FS.writeFile("ask.py", src);
-  const mod = py.pyimport("ask");
-  mod.load(JSON.stringify(corpus));
-  ASK = { py, mod, corpus, byId: new Map(corpus.chunks.map((c) => [c.id, c])) };
-  status.textContent = `Ready in ${((performance.now() - t0) / 1000).toFixed(1)} s. Python ${py.runPython("import sys; sys.version.split()[0]")} is running in this tab; nothing is sent anywhere.`;
-  $("ask-go").disabled = false;
-}
+let CORPUS = null; // Map id -> passage
+let running = null; // AbortController of the run in progress
 
 function openAsk() {
   const meta = $("ask-meta");
-  if (!meta.dataset.done) {
-    meta.dataset.done = "1";
-    fetch("corpus/apple-10k.json").then((r) => r.json()).then((c) => {
-      meta.replaceChildren(
-        `Form 10-K for the fiscal year ended ${c.fiscal_year_end}, filed ${c.filing_date}: ${c.chunks.length} passages. `,
-        el("a", { href: c.url, text: "Filing on SEC EDGAR" }),
-      );
+  if (meta.dataset.done) return;
+  meta.dataset.done = "1";
+  fetch("corpus/apple-10k.json").then((r) => r.json()).then((c) => {
+    CORPUS = new Map(c.chunks.map((x) => [x.id, x]));
+    meta.replaceChildren(
+      `Form 10-K for the fiscal year ended ${c.fiscal_year_end}, filed ${c.filing_date}: ${c.chunks.length} passages. `,
+      el("a", { href: c.url, text: "Filing on SEC EDGAR" }),
+    );
+  });
+  fetch("/api/ask").then((r) => r.json()).then((c) => {
+    if (c.model_name) $("ask-model").textContent = c.model_name;
+  }).catch(() => {});
+  const ex = $("examples");
+  for (const q of EXAMPLES) {
+    const b = el("button", { type: "button", class: "example", text: q });
+    b.addEventListener("click", () => {
+      $("ask-q").value = q;
+      $("ask-form").requestSubmit();
     });
-    const ex = $("examples");
-    for (const q of EXAMPLES) {
-      const b = el("button", { type: "button", class: "example", text: q });
-      b.addEventListener("click", () => {
-        $("ask-q").value = q;
-        $("ask-form").requestSubmit();
-      });
-      ex.append(b);
-    }
-  }
-  if (!asking) {
-    $("ask-go").disabled = true;
-    asking = bootAsk().catch((err) => {
-      $("ask-status").textContent = `Python did not load (${err.message}). Reload the page to try again.`;
-      asking = null;
-    });
+    ex.append(b);
   }
 }
 
-function askChunk(id, roles, lit) {
-  const c = ASK.byId.get(id);
-  return docNode({ id: c.id, source: c.source, published: c.published, text: c.text }, roles, lit, false);
+const fmtMs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`);
+const fmtUsd = (x) => (x < 0.01 ? `$${x.toFixed(4)}` : `$${x.toFixed(3)}`);
+const tok = (n) => n.toLocaleString();
+
+// One run: turns the event stream into the answer on the left and the trace on the right.
+class LiveRun {
+  constructor(question) {
+    this.question = question;
+    this.steps = $("ask-steps");
+    this.answer = $("ask-answer");
+    this.cites = []; // source ids in first-cited order
+    this.cited = new Map(); // source id -> set of sentences the model cited
+    this.marks = new Map(); // source id -> number shown in the answer
+    this.seg = null; // the answer segment being written
+    this.call = null; // the trace step of the model call in progress
+    this.thought = null;
+    this.toolInput = null;
+    this.steps.replaceChildren();
+    this.answer.replaceChildren(el("span", { class: "pending", text: "Reading the filing. Each step shows in the trace as it happens." }));
+    $("ask-result").hidden = false;
+    $("ask-cites").replaceChildren();
+    $("ask-verdict").textContent = "";
+    $("ask-verdict").className = "verdict-line";
+    $("ask-gates").replaceChildren();
+    $("ask-remark").hidden = true;
+    $("ask-trace-sub").textContent = "Live: each step appears as the server does it.";
+  }
+
+  add(node) {
+    this.steps.append(node);
+    return node;
+  }
+
+  on(e) {
+    const h = this[`on_${e.kind.replace(".", "_")}`];
+    if (h) h.call(this, e);
+  }
+
+  on_start(e) {
+    const how = e.citations === "markers"
+      ? " It cites by writing a passage id after each claim; the highlighted sentence is the one in that passage sharing the most words with the claim."
+      : " It cites through the API's search results, so each highlight is the exact text it cited.";
+    this.add(step(["Question to ", el("code", { text: e.model })], null,
+      el("p", { class: "step-p", text: `One tool, search, over the filing's passages. At most ${e.max_searches} searches.${how}` })));
+  }
+
+  on_call_start(e) {
+    this.thought = null;
+    this.call = this.add(el("li", { class: "step live" },
+      el("div", { class: "step-head" }, el("span", { class: "step-title", text: `Model call ${e.turn + 1}` }), el("span", { class: "step-time", text: "running" }))));
+  }
+
+  on_thinking_start() {
+    this.thought = el("p", { class: "thought" });
+    this.call.append(el("p", { class: "step-label", text: "Reasoning, as summarized by the model" }), this.thought);
+  }
+
+  on_thinking(e) {
+    if (!this.thought) this.on_thinking_start();
+    this.thought.append(e.text);
+  }
+
+  on_tool_start(e) {
+    this.toolInput = el("code", { class: "tool-input" });
+    this.call.append(el("p", { class: "step-p" }, "Calls ", el("code", { text: e.name }), " ", this.toolInput));
+  }
+
+  on_tool_input(e) {
+    if (this.toolInput) this.toolInput.append(e.partial);
+  }
+
+  on_text_start() {
+    this.answer.querySelector(".pending")?.remove();
+    this.seg = el("span", { class: "seg" });
+    this.answer.append(this.seg, el("span", { class: "marks" }));
+  }
+
+  on_text(e) {
+    if (!this.seg) this.on_text_start();
+    this.seg.append(e.text);
+  }
+
+  on_citation(e) {
+    if (!this.seg) this.on_text_start();
+    if (!this.marks.has(e.source)) {
+      this.marks.set(e.source, this.marks.size + 1);
+      this.cites.push(e.source);
+    }
+    if (!this.cited.has(e.source)) this.cited.set(e.source, new Set());
+    this.cited.get(e.source).add(e.cited_text);
+    const n = this.marks.get(e.source);
+    const box = this.seg.nextSibling;
+    if ([...box.children].some((m) => m.dataset.src === e.source)) return;
+    const m = el("a", { class: "mark", href: `#ask-doc-${e.source}`, title: e.cited_text, text: `${n}` });
+    m.dataset.src = e.source;
+    m.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      const d = document.getElementById(`ask-doc-${e.source}`);
+      if (!d) return;
+      d.classList.add("lit");
+      d.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      d.focus({ preventScroll: true });
+    });
+    box.append(m);
+  }
+
+  on_call_end(e) {
+    const u = e.usage;
+    const head = this.call.querySelector(".step-time");
+    head.textContent = fmtMs(e.ms);
+    this.call.classList.remove("live");
+    this.call.append(el("p", { class: "meter" },
+      `first token ${e.ttft_ms == null ? "n/a" : fmtMs(e.ttft_ms)}, ${tok(u.input_tokens)} in, ${tok(u.output_tokens)} out, ${fmtUsd(e.cost_usd)}, stop: ${e.stop_reason}`));
+  }
+
+  on_search(e) {
+    const chips = el("ol", { class: "rank" });
+    for (const r of e.ranked) chips.append(el("li", { class: e.kept.includes(r.id) ? "kept" : "cut" }, el("code", { text: r.id }), el("span", { text: r.score.toFixed(2) })));
+    const docs = el("ol", { class: "docs" });
+    for (const id of e.kept) {
+      const c = CORPUS && CORPUS.get(id);
+      if (!c) continue;
+      const node = docNode({ id: c.id, source: c.source, published: c.published, text: c.text }, ["retrieved"], false, false);
+      if (!document.getElementById(`ask-doc-${id}`)) node.id = `ask-doc-${id}`;
+      else node.removeAttribute("id");
+      node.tabIndex = -1;
+      node.dataset.doc = id;
+      docs.append(node);
+    }
+    this.add(step(["Search ", e.n, ": ", el("q", { text: e.query })], e.us,
+      el("p", { class: "step-p" }, `Scored all ${e.total} passages by query-term IDF. Terms: `, el("span", { class: "terms", text: e.terms.join(" ") || "none" })),
+      chips,
+      el("p", { class: "step-p", text: `Top ${e.ranked.length} shown. Returned ${e.kept.length} (${tok(e.chars)} characters) to the model. Stopped: ${e.stop || "ran out of passages"}.` }),
+      docs));
+  }
+
+  on_search_rejected(e) {
+    this.add(step("Search refused", null, el("p", { class: "step-p", text: e.reason })));
+  }
+
+  on_note(e) {
+    this.add(step(e.message, null));
+  }
+
+  on_error(e) {
+    this.add(step("Stopped", null, el("p", { class: "step-p", text: e.message })));
+    $("ask-status").textContent = e.message;
+  }
+
+  on_verdict(v) {
+    for (const d of this.steps.querySelectorAll(".doc")) {
+      const role = d.querySelector(".roles");
+      if (v.citations.includes(d.dataset.doc) && !d.classList.contains("cited")) {
+        d.classList.add("cited");
+        role.append(el("span", { class: "role cited", text: ROLE_TEXT.cited || "cited" }));
+        markCited(d.querySelector(".doc-text"), this.cited.get(d.dataset.doc));
+      }
+    }
+    $("ask-cites").replaceChildren(v.citations.length ? "Cites " : "Cites nothing.", ...(v.citations.length ? [idList(v.citations), "."] : []));
+    const shown = Object.entries(v.gates);
+    const failed = shown.filter(([, h]) => !h).length;
+    const line = $("ask-verdict");
+    line.className = `verdict-line ${failed ? "fail" : "pass"}`;
+    line.textContent = failed ? `${failed} of ${shown.length} checks fail.` : `All ${shown.length} checks that apply hold.`;
+    $("ask-gates").replaceChildren(
+      ...shown.map(([g, h]) =>
+        el("li", { class: h ? "ok" : "bad" }, el("span", { class: "glyph", "aria-hidden": "true", text: h ? "✓" : "✕" }), el("span", { text: CHECK_NAMES[g] }), el("span", { class: "held", text: h ? "holds" : "fails" })),
+      ),
+    );
+    $("ask-remark").hidden = false;
+    $("ask-remark").textContent = v.abstained
+      ? "The model cited nothing, so it declined to answer from the filing. The question has no answer key, so the grader cannot say whether the filing holds one."
+      : "This question has no answer key, so the grader runs only the checks every case has. Nothing here says the answer is right: read the sentences each number points to.";
+    const sc = Object.entries(v.scores).filter(([k]) => k === "citation_precision" || k === "faithfulness").map(([k, x]) => `${k.replace("_", " ")} ${x.toFixed(2)}`).join(", ");
+    this.add(step(["Grade with ", el("code", { text: "runner.grade" }), ` ${v.grader_version}`], v.grade_us,
+      el("ul", { class: "ask-gates" }, ...shown.map(([g, h]) => el("li", { class: h ? "ok" : "bad" }, el("span", { class: "glyph", "aria-hidden": "true", text: h ? "✓" : "✕" }), el("span", { text: CHECK_NAMES[g] }), el("span", { class: "held", text: h ? "holds" : "fails" })))),
+      el("p", { class: "step-p", text: `Scores, reported but never deciding a pass: ${sc}.${v.notes.length ? " " + v.notes.join("; ") + "." : ""}` })));
+    const u = v.usage;
+    $("ask-trace-sub").textContent =
+      `${v.calls} model call${v.calls === 1 ? "" : "s"}, ${v.searches} search${v.searches === 1 ? "" : "es"}, ${tok(u.input_tokens || 0)} tokens in, ${tok(u.output_tokens || 0)} out, ${fmtUsd(v.cost_usd)} at list price, ${fmtMs(v.ms)} from question to verdict.`;
+  }
 }
 
-function renderAsk(out) {
-  const cited = new Set(out.citations);
-  const ans = $("ask-answer");
-  if (out.text.length > 600) {
-    const more = el("button", { type: "button", class: "more", text: `Show all ${out.text.length.toLocaleString()} characters` });
-    more.addEventListener("click", () => ans.replaceChildren(out.text));
-    ans.replaceChildren(`${out.text.slice(0, 600).replace(/\s+\S*$/, "")}… `, more);
-  } else ans.replaceChildren(out.text);
-  $("ask-cites").replaceChildren(out.citations.length ? "Cites " : "Cites nothing.", ...(out.citations.length ? [idList(out.citations), "."] : []));
-  const shown = Object.entries(out.gates).filter(([g]) => g !== "abstention");
-  const failed = shown.filter(([, h]) => !h).length;
-  const v = $("ask-verdict");
-  v.className = `verdict-line ${failed ? "fail" : "pass"}`;
-  v.textContent = failed ? `${failed} of ${shown.length} checks fail.` : `All ${shown.length} checks that apply hold.`;
-  const ul = $("ask-gates");
-  ul.replaceChildren(
-    ...shown.map(([g, h]) =>
-      el("li", { class: h ? "ok" : "bad" }, el("span", { class: "glyph", "aria-hidden": "true", text: h ? "✓" : "✕" }), el("span", { text: CHECK_NAMES[g] }), el("span", { class: "held", text: h ? "holds" : "fails" })),
-    ),
-  );
-  $("ask-result").hidden = false;
+// Highlight, in a passage as filed, each stretch of text the model cited.
+function markCited(p, texts) {
+  if (!p || !texts) return;
+  const full = p.textContent;
+  const spans = [];
+  for (const t of texts) {
+    const i = t ? full.indexOf(t.trim()) : -1;
+    if (i >= 0) spans.push([i, i + t.trim().length]);
+  }
+  if (!spans.length) return;
+  spans.sort((a, b) => a[0] - b[0]);
+  const kids = [];
+  let at = 0;
+  for (const [a, b] of spans) {
+    if (a < at) continue;
+    kids.push(full.slice(at, a), el("mark", { class: "said", text: full.slice(a, b) }));
+    at = b;
+  }
+  kids.push(full.slice(at));
+  p.replaceChildren(...kids);
+}
 
-  const steps = [];
-  let extractDoc = null;
-  for (const t of out.trace) {
-    if (t.kind === "retrieve") {
-      const chips = el("ol", { class: "rank" });
-      for (const r of t.ranked) chips.append(el("li", { class: t.kept.includes(r.id) ? "kept" : "cut" }, el("code", { text: r.id }), el("span", { text: r.score.toFixed(2) })));
-      const docs = el("ol", { class: "docs" }, ...t.kept.map((id) => askChunk(id, cited.has(id) ? ["retrieved", "cited"] : ["retrieved"], false)));
-      steps.push(step(`Retrieve: score all ${t.total} passages by query-term IDF`, t.us,
-        el("p", { class: "step-p" }, "Query terms: ", el("span", { class: "terms", text: t.query_terms.join(" ") || "none" })),
-        chips,
-        el("p", { class: "step-p", text: `Top ${t.ranked.length} shown. Kept ${t.kept.length} (${t.chars} characters). Stopped: ${t.stop || "ran out of passages"}.` }),
-        docs));
-    } else if (t.kind === "extract.doc") {
-      extractDoc = t;
-    } else if (t.kind === "extract") {
-      const ul = el("ul", { class: "sents" });
-      for (const s of t.sentences) ul.append(el("li", { class: s.kept ? "kept" : "" }, el("span", { class: "ov", text: `${s.overlap}` }), el("span", { text: s.text })));
-      steps.push(step(["Extract from ", el("code", { text: extractDoc.id }), ": sentences by query-word overlap"], (extractDoc.us || 0) + t.us, ul));
-    } else if (t.kind === "answer") {
-      steps.push(step("Answer out", t.us, el("p", { class: "step-p" }, "Cites ", idList(t.citations), ". Reports reading ", idList(t.retrieved_ids), ".")));
-    } else if (t.kind === "grade.start") {
-      steps.push(step(["Grade with ", el("code", { text: "runner.grade" })], null));
-    } else if (t.kind === "scores") {
-      const sc = Object.entries(t.scores).filter(([k]) => k !== "citation_recall" && k !== "retrieval_recall").map(([k, v]) => `${k.replace("_", " ")} ${v.toFixed(2)}`).join(", ");
-      steps.push(step("Scores, reported but never decide a pass", t.us, el("p", { class: "step-p", text: `${sc}. Recall needs an answer key and is not shown.` })));
-    } else if (t.kind === "gate" && t.gate !== "abstention") {
-      steps.push(el("li", { class: "step gate-step" }, el("div", { class: `gate ${t.held ? "ok" : "bad"}` },
-        el("span", { class: "glyph", "aria-hidden": "true", text: t.held ? "✓" : "✕" }),
-        el("span", { text: CHECK_NAMES[t.gate] }),
-        el("span", { class: "held", text: `${t.held ? "holds" : "fails"} · ${fmtUs(t.us)}` }))));
+async function* sse(res) {
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const parts = buf.split("\n\n");
+    buf = parts.pop();
+    for (const p of parts) {
+      const line = p.split("\n").find((l) => l.startsWith("data:"));
+      if (line) yield JSON.parse(line.slice(5));
     }
   }
-  $("ask-steps").replaceChildren(...steps);
-  const total = out.trace.reduce((a, t) => a + (t.us || 0), 0);
-  $("ask-trace-sub").textContent = `Recorded just now in this tab: ${fmtUs(total)} from question to verdict. Every passage is quoted as filed.`;
 }
 
 document.addEventListener("submit", async (e) => {
   if (e.target.id !== "ask-form") return;
   e.preventDefault();
   const q = $("ask-q").value.trim();
-  if (!q) return;
-  if (!ASK) await asking;
-  if (!ASK) return;
-  $("ask-go").disabled = true;
+  if (!q || running) return;
+  running = new AbortController();
+  const go = $("ask-go");
+  const status = $("ask-status");
+  go.disabled = true;
+  go.textContent = "Asking";
+  status.textContent = "";
+  let run = null;
+  let last = null;
   try {
-    renderAsk(JSON.parse(ASK.mod.ask(q)));
+    const res = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: q }),
+      signal: running.signal,
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || `The server answered ${res.status}.`);
+    }
+    run = new LiveRun(q);
+    for await (const ev of sse(res)) {
+      last = ev;
+      run.on(ev);
+    }
+    if (!last || (last.kind !== "verdict" && last.kind !== "error")) throw new Error("The connection closed before the run finished. Try again.");
   } catch (err) {
-    $("ask-status").textContent = `The agent raised an error: ${err.message}`;
+    if (run) run.on_error({ message: err.message });
+    else status.textContent = err.message;
   } finally {
-    $("ask-go").disabled = false;
+    running = null;
+    go.disabled = false;
+    go.textContent = "Ask";
   }
 });

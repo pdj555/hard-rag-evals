@@ -68,9 +68,3 @@ def test_evidence_names_only_documents_in_the_case():
         for run in c["runs"]:
             for ev in run["evidence"].values():
                 assert {x["id"] for x in ev["docs"]} <= ids
-
-
-def test_browser_package_matches_the_repository():
-    assert (SITE / "py" / "hard_rag_evals.zip").read_bytes() == _build_module().package_zip(), (
-        "run python scripts/build_site.py"
-    )

@@ -7,8 +7,9 @@
 <meta name="description" content="Real cases from hard-rag-evals: the source documents, an answer, and the grader's verdict on each check.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="live.css">
 </head>
 <body>
 <a class="skip" href="#verdict">Skip to the verdict</a>
@@ -55,7 +56,7 @@
 
 <main id="ask-view" class="reader" hidden>
   <section class="claim" aria-labelledby="ask-h">
-    <p class="ask">Ask your own question. The repository's reference agent answers it in your browser.</p>
+    <p class="ask">Ask your own question. <span id="ask-model">A language model</span> answers from the filing alone, and you can watch every step it takes.</p>
     <h1 id="ask-h" class="question">Apple's Form 10-K</h1>
     <p class="case-meta" id="ask-meta"></p>
     <form id="ask-form" class="ask-form" autocomplete="off">
@@ -66,24 +67,25 @@
     <div class="examples" id="examples"></div>
     <p class="how" id="ask-status" aria-live="polite"></p>
     <div id="ask-result" hidden>
-      <blockquote class="answer" id="ask-answer"></blockquote>
+      <blockquote class="answer" id="ask-answer" aria-live="polite"></blockquote>
       <p class="cites" id="ask-cites"></p>
       <section class="verdict">
         <h2 class="verdict-line" id="ask-verdict"></h2>
-        <p class="remark" id="ask-remark">This question has no answer key, so the grader can only run the checks every case has. Nothing here says whether the answer is right: read the passages it cites in the trace.</p>
+        <p class="remark" id="ask-remark" hidden></p>
         <ul class="ask-gates" id="ask-gates"></ul>
       </section>
     </div>
   </section>
   <section class="sources" aria-labelledby="ask-trace-h">
     <h2 id="ask-trace-h" class="sources-h">Trace</h2>
-    <p class="sources-sub" id="ask-trace-sub">Ask a question to see each step: every passage scored, the ones kept within the budget, the sentences picked from each, and each check the grader ran.</p>
+    <p class="sources-sub" id="ask-trace-sub">Ask a question to watch it work: the model's reasoning summary, each search it writes, every passage scored and the ones it read, token counts and cost per call, then each check the grader ran.</p>
     <ol class="steps" id="ask-steps"></ol>
   </section>
 </main>
 
 <footer class="colophon" id="colophon"></footer>
 <noscript><p class="noscript">This page needs JavaScript to show the cases. The data is in <a href="data.json">data.json</a>.</p></noscript>
+<script src="gate.js"></script>
 <script src="app.js" defer></script>
 </body>
 </html>
