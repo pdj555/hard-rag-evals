@@ -10,7 +10,7 @@ across 42 cases covering 14 ways an agent answering from documents can go wrong,
 
 ## Try it
 
-[Open the live demo](https://hard-rag-evals.vercel.app/site/index.html) to compare a scripted answer with the answer key. The grader shows which checks failed and the source documents behind each verdict.
+[Open the live demo](https://hard-rag-evals.vercel.app/) to compare a scripted answer with the answer key. The grader shows which checks failed and the source documents behind each verdict.
 
 From a checkout with Python 3.13 or newer, run the built-in reference baseline:
 
