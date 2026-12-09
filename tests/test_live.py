@@ -48,6 +48,15 @@ class Client:
         self.turns, self.requests = list(turns), []
         self.messages = self
 
+    refuse: set = set()  # models the fake gateway is not serving
+
+    def create(self, **request):
+        if request["model"] in self.refuse:
+            err = RuntimeError("Free tier users do not have access to this model.")
+            err.status_code = 403
+            raise err
+        return NS(content=[NS(type="text", text="ok")])
+
     def stream(self, **request):
         self.requests.append(json.loads(json.dumps(request, default=lambda o: o.__dict__)))
         return self.turns.pop(0)
@@ -265,3 +274,20 @@ def test_marker_takes_the_space_before_it():
     text = "".join(e["text"] for e in events if e["kind"] == "text")
     assert text == "About 167,000 employees. Brackets [like this] stay."
     assert [e["source"] for e in events if e["kind"] == "citation"] == ["item1-025"]
+
+
+def test_api_falls_back_while_the_preferred_model_is_not_served(monkeypatch):
+    api = load_api()
+    client = Client([answer_turn("x", [])] * 3)
+    client.refuse = {api.GATEWAY_MODEL}
+    monkeypatch.setattr(api, "client_for", lambda h: client)
+    q = b'{"question": "q?"}'
+    status, data = call(api.app, "POST", q, [("x-forwarded-for", "6.6.6.6"), CODE])
+    start = json.loads(data.decode().split("\n\n")[0][6:])
+    assert status == 200 and start["model"] == api.FALLBACK_MODEL
+    assert client.requests[0]["model"] == api.FALLBACK_MODEL
+    # Once the gateway serves it, a fresh check switches back with no redeploy.
+    client.refuse = set()
+    api._served.clear()
+    call(api.app, "POST", q, [("x-forwarded-for", "6.6.6.7"), CODE])
+    assert client.requests[-1]["model"] == api.GATEWAY_MODEL

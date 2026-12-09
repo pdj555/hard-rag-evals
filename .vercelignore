@@ -1,0 +1,10 @@
+# Deploy only the site, the function and the package it imports.
+.github
+.pytest_cache
+.ruff_cache
+docs
+examples
+tests
+scripts
+*.egg-info
+pyproject.toml

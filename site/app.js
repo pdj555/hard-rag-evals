@@ -546,6 +546,7 @@ class LiveRun {
   }
 
   on_start(e) {
+    if (e.model_name) $("ask-model").textContent = e.model_name;
     const how = e.citations === "markers"
       ? " It cites by writing a passage id after each claim; the highlighted sentence is the one in that passage sharing the most words with the claim."
       : " It cites through the API's search results, so each highlight is the exact text it cited.";

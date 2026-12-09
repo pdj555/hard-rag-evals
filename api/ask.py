@@ -33,12 +33,16 @@ MODELS: dict[str, tuple[str, tuple[float, float]]] = {
     "anthropic/claude-sonnet-5.5": ("Claude Sonnet 5.5", (2.00, 10.00)),
     "anthropic/claude-haiku-5.5": ("Claude Haiku 5.5", (0.10, 0.50)),
 }
-# The team's AI Gateway is on the free tier, which serves OpenAI models but no
-# Claude model. With credit added, set ASK_MODEL=anthropic/claude-opus-5.5 on the
-# project and redeploy: Claude then cites natively, down to the sentence.
+# ASK_MODEL is the model to answer with. The gateway serves it only once the team
+# has AI Gateway credit; until then each instance checks once every few minutes
+# and answers with FALLBACK_MODEL, which the free tier serves. Adding credit
+# switches answers over with no redeploy.
 DEFAULT_MODEL = "openai/gpt-6.2-sol"
 GATEWAY_MODEL = os.environ.get("ASK_MODEL") or DEFAULT_MODEL
+FALLBACK_MODEL = os.environ.get("ASK_FALLBACK_MODEL") or "openai/gpt-5.2"
 MODEL_NAME, PRICE = MODELS.get(GATEWAY_MODEL, (GATEWAY_MODEL, None))
+RECHECK_S = 600.0
+_served: dict[str, tuple[bool, float]] = {}  # model -> (served, checked at)
 PER_ADDRESS = 3  # questions
 WINDOW_S = 3600.0
 MAX_BODY = 4096
@@ -64,6 +68,29 @@ def admitted(headers: dict) -> bool:
     """True when the request carries one of the owner's access codes."""
     code = headers.get("x-access-code", "").strip().encode()
     return bool(code) and any(hmac.compare_digest(code, c.encode()) for c in ACCESS_CODES)
+
+
+def served(client, model: str, now: float) -> bool:
+    """Whether the gateway will run `model` for this team. A refusal costs
+    nothing; a yes costs a few tokens. Either answer is kept for RECHECK_S."""
+    seen = _served.get(model)
+    if seen and now - seen[1] < RECHECK_S:
+        return seen[0]
+    try:
+        client.messages.create(model=model, max_tokens=16, messages=[{"role": "user", "content": "ok"}])
+        ok = True
+    except Exception as exc:
+        status = getattr(exc, "status_code", None)
+        ok = status not in (402, 403)  # only "not on your plan" switches models
+        print(f"ask: {model} check: {status} {str(exc)[:160]}", file=sys.stderr)
+    _served[model] = (ok, now)
+    return ok
+
+
+def pick(client, now: float) -> str:
+    if GATEWAY_MODEL == FALLBACK_MODEL or served(client, GATEWAY_MODEL, now):
+        return GATEWAY_MODEL
+    return FALLBACK_MODEL
 
 
 def client_for(headers: dict):
@@ -119,6 +146,7 @@ async def app(scope, receive, send):
             {
                 "model": GATEWAY_MODEL,
                 "model_name": MODEL_NAME,
+                "fallback_model": FALLBACK_MODEL,
                 "max_searches": live.MAX_SEARCHES,
                 "per_address_per_hour": PER_ADDRESS,
                 "invite_only": True,
@@ -171,7 +199,9 @@ async def app(scope, receive, send):
         }
     )
 
-    events = live.run(question, CORPUS, client, model=GATEWAY_MODEL, price=PRICE)
+    model = await asyncio.to_thread(pick, client, time.monotonic())
+    name, price = MODELS.get(model, (model, None))
+    events = live.run(question, CORPUS, client, model=model, price=price)
     done = object()
 
     def step():
@@ -189,6 +219,8 @@ async def app(scope, receive, send):
         if ev is done:
             break
         ev["t_ms"] = round((time.perf_counter() - t0) * 1000)
+        if ev["kind"] == "start":
+            ev["model_name"] = name
         line = f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode()
         await send({"type": "http.response.body", "body": line, "more_body": True})
         if ev["kind"] == "error":
