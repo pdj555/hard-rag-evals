@@ -458,7 +458,7 @@ def test_a_real_run_needs_a_cap_an_out_dir_and_a_key(tmp_path, monkeypatch, caps
     assert MR.main(["--max-usd", "5", "--out", str(tmp_path), "--models", "gpt-9"],
                    client_factory=_no_client) == 2
     pytest.importorskip("anthropic")
-    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_FEDERATION_RULE_ID",
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_FEDERATION_RULE_ID",
                  "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_IDENTITY_TOKEN_FILE",
                  "ANTHROPIC_IDENTITY_TOKEN"):
         monkeypatch.delenv(name, raising=False)
@@ -477,6 +477,10 @@ def test_a_key_or_the_whole_federation_trio_counts_as_credentials():
     for missing in fed:
         assert not MR.has_credentials({**fed, missing: ""})
     assert not MR.has_credentials({})
+    assert MR.has_credentials({"ANTHROPIC_AUTH_TOKEN": "tok"})
+    # A blank key or token outranks federation in the SDK, so the trio does not save it.
+    assert not MR.has_credentials({**fed, "ANTHROPIC_API_KEY": ""})
+    assert not MR.has_credentials({**fed, "ANTHROPIC_AUTH_TOKEN": ""})
 
 
 def test_main_exit_codes_follow_completeness_and_deviation(tmp_path, capsys):
@@ -511,7 +515,8 @@ def test_the_workflow_starts_only_by_hand_on_a_hosted_runner_with_read_access():
                      body, flags=re.M)
     assert "audience=https://api.anthropic.com" in body
     assert "Workload Identity Federation is not configured" in body
-    # Only the step that runs the models gets the identity token or the federation ids.
+    # Only the step that runs the models fetches the identity token or sees the federation ids.
+    # (GitHub exposes the token request variables to every step of an id-token job.)
     estimate_step = body.split("Price the run")[1].split("- name:")[0]
     assert "ANTHROPIC_" not in estimate_step and "ACTIONS_ID_TOKEN" not in estimate_step
     run_step = body.split("- name: Run the models")[1].split("- name:")[0]

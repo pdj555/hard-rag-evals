@@ -102,13 +102,18 @@ jobs:
           # Each GitHub OIDC token can be exchanged once (it carries a jti), and the
           # SDK rereads the file on every exchange. Write a fresh token now and every
           # minute while the run lasts, so a refresh never meets a used or expired one.
+          # Explicit returns: bash -e does not apply inside a function called from ||,
+          # and a failed fetch must leave the last good token in place.
           fetch_token() {
-            curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            local token
+            token=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
-              | jq -er .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp"
+              | jq -er .value) || return 1
+            [ -n "$token" ] || return 1
+            printf '%s' "$token" > "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp" || return 1
             mv "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp" "$ANTHROPIC_IDENTITY_TOKEN_FILE"
           }
-          fetch_token
+          fetch_token || { echo "::error::could not get a GitHub OIDC token. Nothing was spent."; exit 1; }
           ( while sleep 60; do fetch_token || echo "::warning::could not refresh the OIDC token"; done ) &
           refresher=$!
           trap 'kill "$refresher" 2>/dev/null || true' EXIT

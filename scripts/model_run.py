@@ -672,9 +672,12 @@ def run(models: list[str], trials: int, max_usd: float, out: Path, client,
 
 
 def has_credentials(env) -> bool:
-    """True when the SDK will find a credential: an API key, or the federation trio."""
-    if env.get("ANTHROPIC_API_KEY"):
-        return True
+    """True when the SDK will find a usable credential: an API key or auth token,
+    or the federation trio. A key or token variable that is set but empty takes
+    its slot ahead of federation, so it counts as no credential."""
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        if name in env:
+            return bool(env[name])
     return bool(
         env.get("ANTHROPIC_FEDERATION_RULE_ID")
         and env.get("ANTHROPIC_ORGANIZATION_ID")
@@ -691,7 +694,8 @@ def build_client():
         ) from None
     if not has_credentials(os.environ):
         raise UsageError(
-            "no credentials: a real run needs ANTHROPIC_API_KEY, or Workload Identity "
+            "no credentials: a real run needs ANTHROPIC_API_KEY (or ANTHROPIC_AUTH_TOKEN), set and "
+            "not empty, or Workload Identity "
             "Federation (ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID and "
             "ANTHROPIC_IDENTITY_TOKEN_FILE or ANTHROPIC_IDENTITY_TOKEN)"
         )
