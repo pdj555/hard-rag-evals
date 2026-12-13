@@ -86,7 +86,7 @@ python scripts/model_run.py --estimate --prereg docs/prereg/model-run-1.json    
 gh workflow run model-run.yml -f max_usd=20 -f models=claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5 -f trials=3
 ```
 
-The second command spends money and is the owner's to start. It is `workflow_dispatch` only and reads the `ANTHROPIC_API_KEY` repository secret. The same run locally is `python scripts/model_run.py --max-usd 20 --out OUT_DIR --prereg docs/prereg/model-run-1.json`.
+The second command spends money and is the owner's to start. It is `workflow_dispatch` only and holds no API key: it signs in with Workload Identity Federation, exchanging the job's GitHub OIDC token under a rule that matches only this repository's `main` branch. The rule's IDs, which are not secrets, are the `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and optional `ANTHROPIC_WORKSPACE_ID` repository variables. Locally, set `ANTHROPIC_API_KEY` instead. The same run locally is `python scripts/model_run.py --max-usd 20 --out OUT_DIR --prereg docs/prereg/model-run-1.json`.
 
 The estimate for the three models at 3 trials is $12.88: $0.21 for Haiku 5.5, $4.22 for Sonnet 5.5, $8.44 for Opus 5.5, at list prices. It assumes 2.5 characters per token plus 700 tokens per request for input, 3,000 output tokens per call, and one attempt per case. None of those figures has been checked against the API, because no call has been made. The ceiling, `max_tokens` of output on both attempts of every case, is $65.66. The workflow's default cap is $20, above the estimate and below the ceiling; a run that reaches its cap stops, is marked incomplete and makes no claim.
 

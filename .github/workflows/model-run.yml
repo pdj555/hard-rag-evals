@@ -2,8 +2,14 @@ name: model-run
 
 # Runs scripts/model_run.py against real models. It spends money, so it starts
 # only by hand (Actions tab or `gh workflow run model-run.yml`), which needs
-# write access to this repository. It never runs on a push or a pull request,
-# so a fork can neither start it nor reach the ANTHROPIC_API_KEY secret.
+# write access to this repository. It never runs on a push or a pull request.
+#
+# It holds no API key. It signs in with Workload Identity Federation: GitHub
+# issues the job a short-lived OIDC token, and the Anthropic SDK exchanges it
+# for an access token under a federation rule that matches only this
+# repository's main branch. The rule, issuer and service account are created
+# in the Claude Console (Workload identity > Connect workload > GitHub Actions);
+# their IDs, which are not secrets, live in repository variables.
 on:
   workflow_dispatch:
     inputs:
@@ -39,6 +45,10 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # id-token: write lets this job, and only this job, request a GitHub OIDC token.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -67,22 +77,41 @@ jobs:
           if grep -q "ABOVE THE CAP" estimate.txt; then
             echo "::warning::The estimate is above max_usd. The run will stop at the cap, be marked incomplete, and make no claim."
           fi
-      - name: Check the API key is configured
+      - name: Check federation is configured
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::The ANTHROPIC_API_KEY repository secret is not set. Add it under Settings > Secrets and variables > Actions, then start the workflow again. Nothing was spent."
+          if [ -z "$ANTHROPIC_FEDERATION_RULE_ID" ] || [ -z "$ANTHROPIC_ORGANIZATION_ID" ]; then
+            echo "::error::Workload Identity Federation is not configured. Set the ANTHROPIC_FEDERATION_RULE_ID and ANTHROPIC_ORGANIZATION_ID repository variables (Settings > Secrets and variables > Actions > Variables), then start the workflow again. Nothing was spent."
             exit 1
           fi
       - name: Run the models
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-oidc.jwt
           MAX_USD: ${{ inputs.max_usd }}
           MODELS: ${{ inputs.models }}
           TRIALS: ${{ inputs.trials }}
           SPLIT: ${{ inputs.split }}
         run: |
+          # An empty variable can take a credential's slot, so drop the optional one when unset.
+          [ -n "$ANTHROPIC_WORKSPACE_ID" ] || unset ANTHROPIC_WORKSPACE_ID
+          # Each GitHub OIDC token can be exchanged once (it carries a jti), and the
+          # SDK rereads the file on every exchange. Write a fresh token now and every
+          # minute while the run lasts, so a refresh never meets a used or expired one.
+          fetch_token() {
+            curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
+              | jq -er .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp"
+            mv "$ANTHROPIC_IDENTITY_TOKEN_FILE.tmp" "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+          }
+          fetch_token
+          ( while sleep 60; do fetch_token || echo "::warning::could not refresh the OIDC token"; done ) &
+          refresher=$!
+          trap 'kill "$refresher" 2>/dev/null || true' EXIT
           python scripts/model_run.py --split "$SPLIT" \
             --models "$MODELS" --trials "$TRIALS" --max-usd "$MAX_USD" \
             --prereg "$PREREG" --out "$RUNNER_TEMP/model-run"

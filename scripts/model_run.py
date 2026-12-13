@@ -1,7 +1,7 @@
 """Run Claude models through the suite, with a hard spending cap.
 
     python scripts/model_run.py --estimate                      # no calls: price the run
-    python scripts/model_run.py --max-usd 10 --out OUT_DIR      # needs ANTHROPIC_API_KEY
+    python scripts/model_run.py --max-usd 10 --out OUT_DIR      # needs credentials, see build_client
     python scripts/model_run.py --estimate --split hard         # the hard split instead of the core 42
 
 A real run spends money and is started by hand, normally through the
@@ -671,6 +671,17 @@ def run(models: list[str], trials: int, max_usd: float, out: Path, client,
     return summary
 
 
+def has_credentials(env) -> bool:
+    """True when the SDK will find a credential: an API key, or the federation trio."""
+    if env.get("ANTHROPIC_API_KEY"):
+        return True
+    return bool(
+        env.get("ANTHROPIC_FEDERATION_RULE_ID")
+        and env.get("ANTHROPIC_ORGANIZATION_ID")
+        and (env.get("ANTHROPIC_IDENTITY_TOKEN_FILE") or env.get("ANTHROPIC_IDENTITY_TOKEN"))
+    )
+
+
 def build_client():
     try:
         import anthropic
@@ -678,8 +689,14 @@ def build_client():
         raise UsageError(
             f"a real run needs the models extra: pip install -e '.[models]' ({exc})"
         ) from None
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise UsageError("ANTHROPIC_API_KEY is not set; a real run needs it")
+    if not has_credentials(os.environ):
+        raise UsageError(
+            "no credentials: a real run needs ANTHROPIC_API_KEY, or Workload Identity "
+            "Federation (ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID and "
+            "ANTHROPIC_IDENTITY_TOKEN_FILE or ANTHROPIC_IDENTITY_TOKEN)"
+        )
+    # No credential is passed in: the SDK takes the key, or else exchanges the
+    # identity token under the federation rule and refreshes it on its own.
     return anthropic.Anthropic(
         max_retries=MA.SETTINGS["sdk_max_retries"], timeout=MA.SETTINGS["sdk_timeout_seconds"]
     )

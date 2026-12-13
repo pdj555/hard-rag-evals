@@ -458,10 +458,25 @@ def test_a_real_run_needs_a_cap_an_out_dir_and_a_key(tmp_path, monkeypatch, caps
     assert MR.main(["--max-usd", "5", "--out", str(tmp_path), "--models", "gpt-9"],
                    client_factory=_no_client) == 2
     pytest.importorskip("anthropic")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_FEDERATION_RULE_ID",
+                 "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_IDENTITY_TOKEN_FILE",
+                 "ANTHROPIC_IDENTITY_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
     assert MR.main(["--max-usd", "5", "--out", str(tmp_path)]) == 2
-    assert "ANTHROPIC_API_KEY is not set" in capsys.readouterr().err
+    assert "no credentials" in capsys.readouterr().err
     assert not list(tmp_path.iterdir())
+
+
+def test_a_key_or_the_whole_federation_trio_counts_as_credentials():
+    fed = {"ANTHROPIC_FEDERATION_RULE_ID": "fdrl_x", "ANTHROPIC_ORGANIZATION_ID": "org",
+           "ANTHROPIC_IDENTITY_TOKEN_FILE": "/tmp/jwt"}
+    assert MR.has_credentials({"ANTHROPIC_API_KEY": "sk"})
+    assert MR.has_credentials(fed)
+    literal = {**fed, "ANTHROPIC_IDENTITY_TOKEN_FILE": "", "ANTHROPIC_IDENTITY_TOKEN": "eyJ"}
+    assert MR.has_credentials(literal)
+    for missing in fed:
+        assert not MR.has_credentials({**fed, missing: ""})
+    assert not MR.has_credentials({})
 
 
 def test_main_exit_codes_follow_completeness_and_deviation(tmp_path, capsys):
@@ -488,12 +503,20 @@ def test_the_workflow_starts_only_by_hand_on_a_hosted_runner_with_read_access():
     assert "pull_request" not in body and "push" not in body and "schedule" not in body
     assert re.search(r"^permissions:\n  contents: read\n", body, flags=re.M)
     assert re.findall(r"runs-on: (\S+)", body) == ["ubuntu-latest"]
-    assert body.index("--estimate") < body.index("secrets.ANTHROPIC_API_KEY")
-    assert "ANTHROPIC_API_KEY repository secret is not set" in body
     assert "actions/upload-artifact" in body
-    # The secret is not in the environment of the step that only prices.
+    # No stored key: the job signs in with Workload Identity Federation.
+    assert "secrets." not in body and "ANTHROPIC_API_KEY" not in body
+    assert body.count("id-token: write") == 1
+    assert re.search(r"^    permissions:\n      contents: read\n      id-token: write\n",
+                     body, flags=re.M)
+    assert "audience=https://api.anthropic.com" in body
+    assert "Workload Identity Federation is not configured" in body
+    # Only the step that runs the models gets the identity token or the federation ids.
     estimate_step = body.split("Price the run")[1].split("- name:")[0]
-    assert "secrets." not in estimate_step
+    assert "ANTHROPIC_" not in estimate_step and "ACTIONS_ID_TOKEN" not in estimate_step
+    run_step = body.split("- name: Run the models")[1].split("- name:")[0]
+    assert body.count("ACTIONS_ID_TOKEN_REQUEST_URL") == 1 and "ACTIONS_ID_TOKEN_REQUEST_URL" in run_step
+    assert body.index("Check federation is configured") < body.index("- name: Run the models")
 
 
 # ------------------------------------------------------------- the hard split
