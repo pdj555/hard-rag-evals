@@ -79,6 +79,22 @@ MCP tools on the default server:
 
 `hard-rag-evals mcp --dev` adds `grade_answer(case_id, text, citations?, abstained?, retrieved_ids?)`, which returns one case's gates and notes, shows descriptive ids and modes, and lifts the one-submission limit. Called case by case, it hands out the answer key. A score from a `--dev` server is not a valid result, because that server can hand out the answer key case by case.
 
+## Check a staged Hugging Face export
+
+From the repository root, install the commit-pinned release checker with
+`python -m pip install -r scripts/export-tools.txt`. Then check both files from the same intended release checkout:
+
+```sh
+python scripts/export_dataset.py dist/dataset --split core
+python scripts/export_dataset.py dist/dataset --split hard
+python -m scripts.verify_export dist/dataset/cases.jsonl --split core
+python -m scripts.verify_export dist/dataset/hard/cases.jsonl --split hard
+```
+
+Verify the actual files intended for upload. The check ignores row order and JSON formatting
+but rejects missing or duplicate case IDs, changed answers or documents, and wrong split or
+version metadata. This verifies equality to the checked-out suite, not Hub state or model quality.
+
 ## Run a model
 
 ```bash
