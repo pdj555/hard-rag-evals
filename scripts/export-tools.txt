@@ -1,0 +1,2 @@
+# Release-only dependency: exact Keel revision and archive digest.
+keel-evals @ https://codeload.github.com/pdj555/keel/tar.gz/2ffbcc3e215bae2c978a47b34eb276ea01b53e8f4d149bb93604a7b296ac2760#sha256=7639b897d7e3fa0475801e0b1ac72a33aec57a20e146dc65e48a8ae5bd226acb
