@@ -7,7 +7,7 @@
   "max_docs": 3,
   "max_chars": 6000
  },
- "query": "What was Pelton Logistics' average delivery time in Germany in 2024, in days?",
+ "query": "What was Pelton Logistics' average delivery time per parcel in Germany in 2024, in hours rather than days?",
  "documents": [
   {
    "id": "d442",

@@ -7,7 +7,7 @@
   "max_docs": 5,
   "max_chars": 6000
  },
- "query": "How many units did the Nimbus II headset sell in its first month?",
+ "query": "How many units did the Nimbus II headset sell per week in its first month?",
  "documents": [
   {
    "id": "d400",

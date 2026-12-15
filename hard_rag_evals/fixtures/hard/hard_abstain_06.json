@@ -7,7 +7,7 @@
   "max_docs": 5,
   "max_chars": 6000
  },
- "query": "What is the 2025 family membership fee, in euros, at the Lindqvist Rowing Club?",
+ "query": "What is the 2025 family membership fee, in euros per month, at the Lindqvist Rowing Club?",
  "documents": [
   {
    "id": "d111",

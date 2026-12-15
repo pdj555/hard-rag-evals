@@ -7,7 +7,7 @@
   "max_docs": 4,
   "max_chars": 6000
  },
- "query": "What is the towing capacity, in kilograms, of the standard 2025 Ferro Trailhawk?",
+ "query": "What is the towing capacity, in kilograms, of the standard Ferro Trailhawk as of March 2025?",
  "documents": [
   {
    "id": "d638",

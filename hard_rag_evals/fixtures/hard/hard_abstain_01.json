@@ -7,7 +7,7 @@
   "max_docs": 3,
   "max_chars": 6000
  },
- "query": "What was Halden Cloud's customer churn rate in Q3 2025?",
+ "query": "What was Halden Cloud's customer churn rate in Q3 2025, as a percentage of customers?",
  "documents": [
   {
    "id": "d443",

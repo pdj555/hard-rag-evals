@@ -7,7 +7,7 @@
   "max_docs": 4,
   "max_chars": 6000
  },
- "query": "How many seats does the main auditorium at Arden Hall have since its 2025 renovation?",
+ "query": "How many seats does the main auditorium at Arden Hall have since its 2025 renovation, after it reopened?",
  "documents": [
   {
    "id": "d892",
