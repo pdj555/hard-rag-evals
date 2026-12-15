@@ -208,6 +208,18 @@ def run_suite(
     return results
 
 
+def run_cases(agent: Agent, cases, shuffle_seed: int | None = DEFAULT_SHUFFLE_SEED) -> list[EvalResult]:
+    """run_suite over a given list of cases, such as a held-out set loaded with
+    hard_split.load_dir."""
+    results = []
+    for case in cases:
+        case = present(case, shuffle_seed)
+        result = grade(case, agent.answer(case.query, case.corpus, case.budget))
+        result.shuffle_seed = shuffle_seed
+        results.append(result)
+    return results
+
+
 def order_spread(
     agent: Agent, seeds: tuple[int, ...] = tuple(range(20)), split: str = S.DEFAULT_SPLIT
 ) -> dict:

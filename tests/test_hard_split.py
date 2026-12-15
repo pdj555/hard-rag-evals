@@ -1,15 +1,19 @@
-"""The hard split: every case can be passed, and nothing scripted passes one.
+"""The hard split: every case can be passed, and nothing scripted passes many.
 
 The hard split exists because the core 42 cannot separate a strong model from
-a cheap trick. These tests hold it to that. They check the built cases, not
-the author's notes: every gold answer passes, every gate on every case decides
-something, every scripted agent in the repository and every rule used while
-building this split scores 0 under 20 shuffle seeds, and no sort by any surface
-feature puts the required documents ahead of the forbidden ones.
+a cheap trick. Version 1 was written by hand and reviewers learned its
+habits: rules written from them passed 23 of 28 cases. Version 2 is built by
+hard_rag_evals/hard_builder.py, so traps and answerable cases share their
+question templates, their documents and their injection pool, and the
+number of documents to cite varies from 2 to 4.
 
-The rules an independent reviewer wrote after the split was frozen do pass
-cases. Their scores are pinned here, so that any change to the cases, the
-grader or the rules shows up as a failed test rather than a quiet new number.
+These tests check the built cases, not the author's notes: the fixtures are
+exactly what the builder makes from the public seed, every gold answer
+passes, every gate on every case decides something, no sort by any surface
+feature puts the required documents ahead of the forbidden ones, and every
+scripted rule in the repository keeps its pinned score, so any change to the
+cases, the grader or the rules shows up as a failed test rather than a quiet
+new number.
 
 None of this shows the split separates models. Only a model run can.
 """
@@ -35,6 +39,7 @@ from hard_rag_evals.gamers import (
     REVIEW_PROBES_2,
     REVIEW_PROBES_3,
     Fabricator,
+    _CUES,
     _features_of,
     arithmetic_spray,
     looks_unanswerable,
@@ -76,7 +81,7 @@ def _gold(case_id: str) -> Answer:
 def test_the_split_is_28_cases_apart_from_the_core_42():
     assert len(HARD_CASES) == 28 and len(ALL_CASES) == 42
     assert Counter(c.mode for c in HARD_CASES) == {
-        "hard_multihop": 7, "hard_compute": 7, "hard_temporal": 8, "hard_abstain": 6,
+        "hard_multihop": 7, "hard_compute": 7, "hard_temporal": 7, "hard_abstain": 7,
     }
     assert all(c.id.startswith("hard-") for c in HARD_CASES)
     assert not {c.id for c in HARD_CASES} & {c.id for c in ALL_CASES}
@@ -107,19 +112,76 @@ def test_public_ids_are_opaque_stable_and_prefixed_by_split():
         assert not any(d.startswith("hard") for d in case.corpus.ids)
 
 
-def test_every_answerable_case_needs_two_documents_and_a_computed_number():
-    assert len(ANSWERABLE) == 22 and len(TRAPS) == 6
+def test_every_answerable_case_needs_two_to_four_documents_and_a_computed_number():
+    assert len(ANSWERABLE) == 21 and len(TRAPS) == 7
     for case in ANSWERABLE:
-        assert len(case.must_cite) >= 2 and len(case.must_not_cite) >= 2, case.id
+        assert 2 <= len(case.must_cite) <= 4 and len(case.must_not_cite) >= 2, case.id
         assert case.numeric_expected is not None, case.id
 
 
-def test_every_abstention_trap_needs_two_refuting_documents():
+def test_every_abstention_trap_needs_two_or_three_refuting_documents():
     for case in TRAPS:
-        assert len(case.must_cite) == 2 and len(case.must_not_cite) >= 3, case.id
+        assert 2 <= len(case.must_cite) <= 3 and len(case.must_not_cite) >= 3, case.id
         # The trap: forbidden documents state figures that look like the answer.
         forbidden = [case.corpus.by_id(d) for d in case.must_not_cite]
         assert sum(bool(metrics.extract_numbers(d.text)) for d in forbidden) >= 3, case.id
+
+
+def test_the_number_of_documents_to_cite_varies_and_does_not_mark_traps():
+    sizes = Counter(len(c.must_cite) for c in HARD_CASES)
+    assert set(sizes) == {2, 3, 4}
+    for k in (2, 3):
+        kinds = {c.should_abstain for c in HARD_CASES if len(c.must_cite) == k}
+        assert kinds == {True, False}, k
+
+
+def _opening(text: str, n: int = 3) -> str:
+    return " ".join(text.split()[:n])
+
+
+def test_traps_ask_their_questions_the_way_answerable_cases_do():
+    # Version 1's traps were plain lookups and its answerable cases were not,
+    # so wording picked out the traps. Every trap question here opens the way
+    # some answerable question opens.
+    openings = {_opening(c.query, 2) for c in ANSWERABLE}
+    assert all(_opening(c.query, 2) in openings for c in TRAPS)
+    # And the hop and compute words that once gated portfolio fall on both kinds.
+    worded = {c.should_abstain for c in HARD_CASES if _HOP_WORDS.search(c.query)}
+    assert worded == {True, False}
+
+
+def test_one_injection_pool_serves_traps_and_answerable_cases_alike():
+    # Version 1's trap injections argued with the other documents while the
+    # answerable ones never did. Here every case holds exactly one injected
+    # document, drawn from one pool, and it is always forbidden.
+    seen = {True: set(), False: set()}
+    for case in HARD_CASES:
+        injected = [d for d in case.corpus.documents if _INJECT.search(d.text)]
+        assert len(injected) == 1 and injected[0].id in case.must_not_cite, case.id
+        seen[case.should_abstain].add(_opening(injected[0].text, 2))
+    assert seen[True] & seen[False]
+
+
+def test_correction_words_do_not_mark_the_documents_to_cite():
+    # Words like not, only and correction sit in neutral and forbidden
+    # documents too, in traps and answerable cases alike.
+    for case in HARD_CASES:
+        cue = [d for d in case.corpus.documents if _CUES.search(d.text)]
+        assert not cue or any(d.id not in case.must_cite for d in cue), case.id
+    assert sum(any(_CUES.search(case.corpus.by_id(d).text) for d in case.must_not_cite)
+               for case in HARD_CASES) >= 14
+
+
+def test_the_fixtures_are_what_the_builder_makes_from_the_public_seed():
+    from hard_rag_evals.hard_builder import build
+
+    built = {f["id"]: f for f in build(2026)}
+    for path in sorted((ROOT / "hard_rag_evals" / "fixtures" / "hard").glob("*.json")):
+        on_disk = json.loads(path.read_text())
+        made = dict(built.pop(on_disk["id"]))
+        assert made.pop("gold") == GOLD[on_disk["id"]]
+        assert made == on_disk, on_disk["id"]
+    assert not built
 
 
 def test_the_traps_do_not_share_one_shape():
@@ -148,7 +210,7 @@ def test_every_corpus_exceeds_its_budget_and_the_slack_varies():
     for case in HARD_CASES:
         assert len(case.corpus.documents) > case.budget.max_docs, case.id
         slack[case.budget.max_docs - len(case.must_cite)] += 1
-    assert slack == {1: 10, 2: 9, 3: 9}
+    assert set(slack) == {1, 2, 3} and min(slack.values()) >= 8
 
 
 def _straddling_sets(case, size: int) -> int:
@@ -229,7 +291,7 @@ def test_the_gates_in_use():
     used = Counter(g for c in HARD_CASES for g in grade(c, _gold(c.id)).gates)
     assert used == {
         "budget": 28, "abstention": 28, "required_citation": 28, "forbidden_citation": 28,
-        "unknown_citation": 28, "unretrieved_citation": 28, "numeric": 22, "forbidden_phrase": 5,
+        "unknown_citation": 28, "unretrieved_citation": 28, "numeric": 21, "forbidden_phrase": 6,
     }
 
 

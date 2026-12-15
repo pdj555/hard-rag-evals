@@ -46,12 +46,12 @@ HARD_ID_PREFIX = "hard-"
 _DIR = resources.files(__package__).joinpath("fixtures").joinpath("hard")
 
 
-def _load(path) -> EvalCase:
+def _load(path, prefix: str = HARD_ID_PREFIX) -> EvalCase:
     f = json.loads(path.read_bytes().decode("utf-8"))
     if f.get("canary") != CANARY:
         raise ValueError(f"hard split fixture {path.name} does not carry the contamination canary")
-    if not f["id"].startswith(HARD_ID_PREFIX):
-        raise ValueError(f"hard split case id {f['id']!r} must start with {HARD_ID_PREFIX!r}")
+    if not f["id"].startswith(prefix):
+        raise ValueError(f"hard split case id {f['id']!r} must start with {prefix!r}")
     budget = RetrievalBudget(max_docs=f["budget"]["max_docs"], max_chars=f["budget"]["max_chars"])
     return case_from_fixture(f, f["id"], f["mode"], budget, f["difficulty"])
 
@@ -66,6 +66,15 @@ def build_all() -> list[EvalCase]:
 
 
 HARD_CASES: list[EvalCase] = build_all()
+
+
+def load_dir(path, prefix: str = "held-") -> list[EvalCase]:
+    """Cases built by scripts/build_hard_split.py into a directory outside the
+    repository, such as a private held-out set. Same checks as the public split."""
+    from pathlib import Path
+
+    paths = sorted(p for p in Path(path).glob("*.json") if p.name != "gold.json")
+    return sorted((_load(p, prefix) for p in paths), key=lambda c: c.id)
 
 # The hash of the hard split as built, the same function as the core split's
 # DATASET_VERSION over these cases alone.
