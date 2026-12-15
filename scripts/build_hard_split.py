@@ -1,11 +1,13 @@
 """Build the hard split's fixtures and gold answers from hard_rag_evals/hard_builder.py.
 
     python scripts/build_hard_split.py                       # the public split, seed 2026
-    python scripts/build_hard_split.py --seed N --out DIR --per-family 14 --traps 14   # a held-out set
+    python scripts/build_hard_split.py --random-seed --lexicon LEX.json --out DIR \
+        --per-family 14 --traps 14                           # a held-out set
 
-The public split is checked in. A held-out set is built with a seed you keep
-private and written outside the repository, so rules tuned on the public
-cases can be scored on cases nobody tuned them on. The seed is never printed.
+The public split is checked in. A held-out set is built with a seed and a
+lexicon (hard_rag_evals/hard_lexicon.py) you keep private, and written outside
+the repository, so rules tuned on the public cases are scored on cases whose
+wording their author never saw. The seed is never printed.
 """
 
 import argparse
@@ -18,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from hard_rag_evals.hard_builder import build  # noqa: E402
+from hard_rag_evals.hard_lexicon import load  # noqa: E402
 from hard_rag_evals.provenance import CANARY  # noqa: E402
 
 PUBLIC_SEED = 2026
@@ -44,9 +47,10 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--per-family", type=int, default=7)
     ap.add_argument("--traps", type=int, default=7)
+    ap.add_argument("--lexicon", type=Path, default=None, help="a private lexicon (JSON) for a held-out set")
     a = ap.parse_args()
     if a.out is None:
-        if a.seed not in (None, PUBLIC_SEED) or a.random_seed:
+        if a.seed not in (None, PUBLIC_SEED) or a.random_seed or a.lexicon:
             ap.error("a held-out set needs --out outside the repository")
         write(build(PUBLIC_SEED), ROOT / "hard_rag_evals" / "fixtures" / "hard",
               ROOT / "tests" / "gold_answers_hard.json")
@@ -58,7 +62,8 @@ def main() -> int:
         seed = secrets.randbelow(2**62)
         a.out.mkdir(parents=True, exist_ok=True)
         (a.out / "seed").write_text(f"{seed}\n")
-    fixtures = build(seed, per_family=a.per_family, traps=a.traps, prefix="held")
+    lexicon = load(a.lexicon) if a.lexicon else None
+    fixtures = build(seed, per_family=a.per_family, traps=a.traps, prefix="held", lexicon=lexicon)
     write(fixtures, a.out, None)
     print(f"wrote {len(fixtures)} cases to {a.out}")
     return 0
