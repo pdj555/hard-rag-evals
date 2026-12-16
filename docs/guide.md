@@ -77,7 +77,7 @@ The intervals are wide because the suite is small: 0 of 5 brutal cases still all
 ## Run it
 
 ```bash
-pip install -e '.[dev,mcp,models]'
+pip install -e '.[dev,mcp,models,inspect]'
 python examples/demo.py             # reference and fabricating agents, by tier
 python examples/grader_attacks.py   # the gamers against the checks, and the order leak
 python -m pytest

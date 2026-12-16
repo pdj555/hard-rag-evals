@@ -53,7 +53,7 @@ Four scores are computed for every case: citation precision, citation recall, re
 Grading needs no API key and makes no model calls and no network calls. Grading is deterministic.
 
 ```bash
-pip install -e '.[dev,mcp,models]'
+pip install -e '.[dev,mcp,models,inspect]'
 python examples/demo.py
 python examples/grader_attacks.py
 python -m pytest
@@ -70,6 +70,16 @@ Every result, report, and exported row records a grader version, a dataset versi
 ## Running a model
 
 This model run is staged only and has not been run. `python scripts/model_run.py --estimate` prices three Claude models at 3 trials each at $12.88 by an estimate meant to be high and not yet checked against the API, with no call made. The `model-run` workflow makes the run under a hard dollar cap, starts only by hand, and checks the result against [docs/prereg/model-run-1.json](docs/prereg/model-run-1.json); the command is in [AGENTS.md](AGENTS.md).
+
+Any model [Inspect](https://inspect.aisi.org.uk) can call runs the same samples, graded by the same grader:
+
+```bash
+pip install 'hard-rag-evals[inspect] @ git+https://github.com/pdj555/hard-rag-evals'
+inspect eval hard_rag_evals/hard_rag --model anthropic/claude-opus-5-5
+inspect eval hard_rag_evals/hard_rag -T split=hard --model openai/gpt-5
+```
+
+Each sample is the system prompt and the shuffled public case that `scripts/model_run.py` sends, with the same answer tool and settings; the score is `runner.grade`, so a pass in Inspect is a pass in `hard-rag-evals grade`. `tests/test_inspect.py` checks both offline with a mock model: the answer key passes 70 of 70, and the reference agent's answers score 9 of 42, case for case what `hard-rag-evals run` gives.
 
 ## The hard split
 
