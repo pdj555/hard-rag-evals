@@ -13,9 +13,13 @@ dependencies = []
 dev = ["pytest>=9", "jsonschema>=4.26", "ruff>=0.17"]
 mcp = ["mcp>=2.3,<3"]
 models = ["anthropic>=2.1.0"]
+inspect = ["inspect_ai>=0.3.297"]
 
 [project.scripts]
 hard-rag-evals = "hard_rag_evals.cli:main"
+
+[project.entry-points.inspect_ai]
+hard_rag_evals = "hard_rag_evals.inspect_task"
 
 [tool.setuptools.packages.find]
 where = ["."]

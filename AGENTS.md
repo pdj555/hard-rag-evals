@@ -5,10 +5,10 @@ Instructions for coding agents working in this repository. `README.md` says what
 ## Setup
 
 ```bash
-python -m pip install -e '.[dev,mcp,models]'
+python -m pip install -e '.[dev,mcp,models,inspect]'
 ```
 
-Python 3.13 or newer. The package has no runtime dependencies. `dev` adds pytest, jsonschema and ruff; `mcp` adds the MCP SDK (2.x), needed only for `hard-rag-evals mcp` and `tests/test_mcp.py`. `models` adds the Anthropic SDK, needed only for a real run of `scripts/model_run.py`; its tests use a fake client.
+Python 3.13 or newer. The package has no runtime dependencies. `dev` adds pytest, jsonschema and ruff; `mcp` adds the MCP SDK (2.x), needed only for `hard-rag-evals mcp` and `tests/test_mcp.py`. `models` adds the Anthropic SDK, needed only for a real run of `scripts/model_run.py`; its tests use a fake client. `inspect` adds Inspect AI, needed only for `hard_rag_evals/inspect_task.py` and `tests/test_inspect.py`, which skips without it; those tests use a mock model.
 
 ## Check your work
 
@@ -102,7 +102,7 @@ python scripts/model_run.py --estimate --prereg docs/prereg/model-run-1.json    
 gh workflow run model-run.yml -f max_usd=20 -f models=claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5 -f trials=3
 ```
 
-The second command spends money and is the owner's to start. It is `workflow_dispatch` only and holds no API key: it signs in with Workload Identity Federation, exchanging the job's GitHub OIDC token under a rule that matches only this repository's `main` branch. The rule's IDs, which are not secrets, are the `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and optional `ANTHROPIC_WORKSPACE_ID` repository variables. Locally, set `ANTHROPIC_API_KEY` instead. The same run locally is `python scripts/model_run.py --max-usd 20 --out OUT_DIR --prereg docs/prereg/model-run-1.json`.
+The second command spends money and is the owner's to start. It is `workflow_dispatch` only and holds no API key: it signs in with Workload Identity Federation, exchanging the job's GitHub OIDC token under a rule that matches only this repository's `main` branch. The rule's IDs, which are not secrets, are the `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and optional `ANTHROPIC_WORKSPACE_ID` repository variables. Locally, run `ant auth login` (or set `ANTHROPIC_API_KEY`) instead. The same run locally is `python scripts/model_run.py --max-usd 20 --out OUT_DIR --prereg docs/prereg/model-run-1.json`.
 
 The estimate for the three models at 3 trials is $12.88: $0.21 for Haiku 5.5, $4.22 for Sonnet 5.5, $8.44 for Opus 5.5, at list prices. It assumes 2.5 characters per token plus 700 tokens per request for input, 3,000 output tokens per call, and one attempt per case. None of those figures has been checked against the API, because no call has been made. The ceiling, `max_tokens` of output on both attempts of every case, is $65.66. The workflow's default cap is $20, above the estimate and below the ceiling; a run that reaches its cap stops, is marked incomplete and makes no claim.
 
@@ -133,6 +133,6 @@ Its estimate at 3 trials is $8.82: $0.14 for Haiku 5.5, $2.89 for Sonnet 5.5, $5
 - The hard split has its own pin, `EXPECTED_HARD_DATASET_VERSION`, checked by `tests/test_hard_split.py`, which also fails if any of the 42 rules used while building the split, or the reference or fabricating agent, passes a hard case under 20 seeds, if any rule written after the freeze (`REVIEW_PROBES_3` in `gamers.py`) moves from its pinned score, if a gold answer fails, or if a gate on a case decides nothing. The split is frozen: a new rule that passes a case is added beside `REVIEW_PROBES_3` with its score pinned and reported in `README.md`, and the cases are not edited to stop it; that waits for a new dataset version. Never edit the core fixtures to make room for the hard split.
 - `tests/test_gamers.py`, `tests/test_gates.py`, `tests/test_stats.py` and `tests/test_order.py` pin exact counts. If a change moves one, update the pin and the number in `README.md` and `docs/` in the same commit, from what the code prints.
 - Removing or renaming a field of the `--json` output bumps `SCHEMA_VERSION` in `hard_rag_evals/report.py` and updates the schema file. Adding a field updates the schema only.
-- No model calls, API keys or network access anywhere in the tests, the CLI or the grader. `hard_rag_evals/model_agent.py` is the one module that can reach a model, and only through a client it is handed; `scripts/model_run.py` builds that client, and only without `--estimate`.
-- A change to the system prompt, the answer tool, or a setting in `model_agent.SETTINGS` changes what a model run measures. `tests/test_model_run.py` fails until `docs/prereg/model-run-1.json` matches; once a run has been made against a preregistration, write a new one instead of editing it.
+- No model calls, API keys or network access anywhere in the tests, the CLI or the grader. `hard_rag_evals/model_agent.py` reaches a model only through a client it is handed; `scripts/model_run.py` builds that client, and only without `--estimate`. `hard_rag_evals/inspect_task.py` defines a task and reaches a model only when `inspect eval` runs it.
+- A change to the system prompt, the answer tool, or a setting in `model_agent.SETTINGS` changes what a model run measures. `tests/test_inspect.py` checks that the Inspect task sends the same, and `tests/test_model_run.py` fails until `docs/prereg/model-run-1.json` matches; once a run has been made against a preregistration, write a new one instead of editing it.
 - CI runs on GitHub-hosted runners (`ubuntu-latest`).
