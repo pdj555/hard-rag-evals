@@ -52,13 +52,13 @@ Four scores are computed for every case: citation precision, citation recall, re
 Grading needs no API key and makes no model calls and no network calls. Grading is deterministic.
 
 ```bash
-pip install -e .
+pip install -e '.[dev,mcp,models]'
 python examples/demo.py
 python examples/grader_attacks.py
 python -m pytest
 ```
 
-The test suite is 606 tests with the `mcp` and `models` extras installed. `hard-rag-evals` is also a command: `hard-rag-evals grade answers.jsonl --json` grades answers from any agent, and `hard-rag-evals mcp` serves the cases over MCP and grades one submission of all 42 answers, returning one overall count; exact commands and exit codes are in [AGENTS.md](AGENTS.md). `python scripts/export_dataset.py OUT_DIR` writes the cases, each with its reference answer, as the JSON Lines file published on Hugging Face. The copy on Hugging Face predates the canary and the version fields and has not been exported again.
+`hard-rag-evals` is also a command: `hard-rag-evals grade answers.jsonl --json` grades answers from any agent, and `hard-rag-evals mcp` serves the cases over MCP and grades one submission of all 42 answers, returning one overall count; exact commands and exit codes are in [AGENTS.md](AGENTS.md). `python scripts/export_dataset.py OUT_DIR` writes the cases, each with its reference answer, as the JSON Lines file published on Hugging Face. The copy on Hugging Face predates the canary and the version fields and has not been exported again.
 
 Every result, report, and exported row records a grader version, a dataset version, and the shuffle seed. The dataset version is the sha256 of the cases as built at run time: fixture content plus the ids, tiers, modes, and budgets set in code. Two results are comparable only when all three match.
 

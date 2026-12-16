@@ -77,10 +77,10 @@ The intervals are wide because the suite is small: 0 of 5 brutal cases still all
 ## Run it
 
 ```bash
-pip install -e .
+pip install -e '.[dev,mcp,models]'
 python examples/demo.py             # reference and fabricating agents, by tier
 python examples/grader_attacks.py   # the gamers against the checks, and the order leak
-python -m pytest                    # 606 tests with the mcp and models extras
+python -m pytest
 ```
 
 ## Adding a case
