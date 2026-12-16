@@ -468,19 +468,32 @@ def test_a_real_run_needs_a_cap_an_out_dir_and_a_key(tmp_path, monkeypatch, caps
 
 
 def test_a_key_or_the_whole_federation_trio_counts_as_credentials():
-    fed = {"ANTHROPIC_FEDERATION_RULE_ID": "fdrl_x", "ANTHROPIC_ORGANIZATION_ID": "org",
+    # HOME points nowhere, so a profile on this machine cannot count.
+    none = {"HOME": "/nonexistent"}
+    fed = {**none, "ANTHROPIC_FEDERATION_RULE_ID": "fdrl_x", "ANTHROPIC_ORGANIZATION_ID": "org",
            "ANTHROPIC_IDENTITY_TOKEN_FILE": "/tmp/jwt"}
     assert MR.has_credentials({"ANTHROPIC_API_KEY": "sk"})
     assert MR.has_credentials(fed)
     literal = {**fed, "ANTHROPIC_IDENTITY_TOKEN_FILE": "", "ANTHROPIC_IDENTITY_TOKEN": "eyJ"}
     assert MR.has_credentials(literal)
-    for missing in fed:
+    for missing in set(fed) - set(none):
         assert not MR.has_credentials({**fed, missing: ""})
-    assert not MR.has_credentials({})
+    assert not MR.has_credentials(none)
     assert MR.has_credentials({"ANTHROPIC_AUTH_TOKEN": "tok"})
     # A blank key or token outranks federation in the SDK, so the trio does not save it.
     assert not MR.has_credentials({**fed, "ANTHROPIC_API_KEY": ""})
     assert not MR.has_credentials({**fed, "ANTHROPIC_AUTH_TOKEN": ""})
+
+
+def test_an_ant_auth_login_profile_counts_as_a_credential(tmp_path):
+    env = {"ANTHROPIC_CONFIG_DIR": str(tmp_path)}
+    assert not MR.has_credentials(env)
+    (tmp_path / "credentials").mkdir()
+    (tmp_path / "credentials" / "default.json").write_text("{}")
+    assert MR.has_credentials(env)
+    assert MR.has_credentials({"HOME": "/nonexistent", "ANTHROPIC_PROFILE": "work"})
+    assert not MR.has_credentials({**env, "ANTHROPIC_API_KEY": ""})
+    assert MR.config_dir({"HOME": str(tmp_path)}) == tmp_path / ".config" / "anthropic"
 
 
 def test_main_exit_codes_follow_completeness_and_deviation(tmp_path, capsys):
