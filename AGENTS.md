@@ -5,10 +5,10 @@ Instructions for coding agents working in this repository. `README.md` says what
 ## Setup
 
 ```bash
-python -m pip install -e '.[dev,mcp,models]'
+python -m pip install -e '.[dev,mcp,models,inspect]'
 ```
 
-Python 3.13 or newer. The package has no runtime dependencies. `dev` adds pytest, jsonschema and ruff; `mcp` adds the MCP SDK (2.x), needed only for `hard-rag-evals mcp` and `tests/test_mcp.py`. `models` adds the Anthropic SDK, needed only for a real run of `scripts/model_run.py`; its tests use a fake client.
+Python 3.13 or newer. The package has no runtime dependencies. `dev` adds pytest, jsonschema and ruff; `mcp` adds the MCP SDK (2.x), needed only for `hard-rag-evals mcp` and `tests/test_mcp.py`. `models` adds the Anthropic SDK, needed only for a real run of `scripts/model_run.py`; its tests use a fake client. `inspect` adds Inspect AI, needed only for `hard_rag_evals/inspect_task.py` and `tests/test_inspect.py`, which skips without it; those tests use a mock model.
 
 ## Check your work
 
@@ -133,6 +133,6 @@ Its estimate at 3 trials is $8.82: $0.14 for Haiku 5.5, $2.89 for Sonnet 5.5, $5
 - The hard split has its own pin, `EXPECTED_HARD_DATASET_VERSION`, checked by `tests/test_hard_split.py`, which also fails if any of the 42 rules used while building the split, or the reference or fabricating agent, passes a hard case under 20 seeds, if any rule written after the freeze (`REVIEW_PROBES_3` in `gamers.py`) moves from its pinned score, if a gold answer fails, or if a gate on a case decides nothing. The split is frozen: a new rule that passes a case is added beside `REVIEW_PROBES_3` with its score pinned and reported in `README.md`, and the cases are not edited to stop it; that waits for a new dataset version. Never edit the core fixtures to make room for the hard split.
 - `tests/test_gamers.py`, `tests/test_gates.py`, `tests/test_stats.py` and `tests/test_order.py` pin exact counts. If a change moves one, update the pin and the number in `README.md` and `docs/` in the same commit, from what the code prints.
 - Removing or renaming a field of the `--json` output bumps `SCHEMA_VERSION` in `hard_rag_evals/report.py` and updates the schema file. Adding a field updates the schema only.
-- No model calls, API keys or network access anywhere in the tests, the CLI or the grader. `hard_rag_evals/model_agent.py` is the one module that can reach a model, and only through a client it is handed; `scripts/model_run.py` builds that client, and only without `--estimate`.
-- A change to the system prompt, the answer tool, or a setting in `model_agent.SETTINGS` changes what a model run measures. `tests/test_model_run.py` fails until `docs/prereg/model-run-1.json` matches; once a run has been made against a preregistration, write a new one instead of editing it.
+- No model calls, API keys or network access anywhere in the tests, the CLI or the grader. `hard_rag_evals/model_agent.py` reaches a model only through a client it is handed; `scripts/model_run.py` builds that client, and only without `--estimate`. `hard_rag_evals/inspect_task.py` defines a task and reaches a model only when `inspect eval` runs it.
+- A change to the system prompt, the answer tool, or a setting in `model_agent.SETTINGS` changes what a model run measures. `tests/test_inspect.py` checks that the Inspect task sends the same, and `tests/test_model_run.py` fails until `docs/prereg/model-run-1.json` matches; once a run has been made against a preregistration, write a new one instead of editing it.
 - CI runs on GitHub-hosted runners (`ubuntu-latest`).
