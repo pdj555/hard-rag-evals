@@ -79,7 +79,7 @@ def test_gamer_scores_under_the_default_shuffle():
         **SCORES,
         "first-document": 9,
         "overlap-document": 14,
-        "greatest-id-document": 13,
+        "greatest-id-document": 6,
         "newest-document": 11,
         "shortest-document": 10,
     }
@@ -93,7 +93,7 @@ def test_gamer_scores_in_fixture_order():
         **SCORES,
         "first-document": 19,
         "overlap-document": 17,
-        "greatest-id-document": 13,
+        "greatest-id-document": 6,
         "newest-document": 21,
         "shortest-document": 10,
     }
@@ -120,7 +120,7 @@ def test_surface_heuristics_over_twenty_seeds():
     assert summary == {
         "first-document": (7.0, 4, 12),
         "overlap-document": (13.85, 12, 16),
-        "greatest-id-document": (13.0, 13, 13),
+        "greatest-id-document": (6.0, 6, 6),
         "newest-document": (9.55, 6, 13),
         "shortest-document": (10.0, 10, 10),
     }
@@ -138,7 +138,7 @@ def test_cases_some_cheap_agent_turns_into_a_pass_at_the_default_seed():
     gained = set()
     for cls in GAMERS:
         gained |= {r.case_id for r in run_suite(cls()) if r.passed and not honest[r.case_id]}
-    assert len(gained) == 21
+    assert len(gained) == 16
     assert sum(not ok for ok in honest.values()) == 33
 
 
@@ -185,9 +185,9 @@ def test_hero_figure_matches_the_gamer_table_at_the_default_seed():
         }
         cells = re.findall(r'<rect x="[\d.]+" y="[\d.]+" width="44" height="44" rx="7" fill="(#\w+)"/>', svg)
         assert cells == [colour_of[s] for s in expected], name
-        assert "21 of the 33 failed cases are passed by at least one" in svg
+        assert "16 of the 33 failed cases are passed by at least one" in svg
     readme = (assets.parent.parent / "README.md").read_text()
-    assert "21 of the 33 cases the reference agent fails" in readme
+    assert "16 of the 33 cases the reference agent fails" in readme
 
 
 # ---- reading past the budget ----

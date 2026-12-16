@@ -17,7 +17,7 @@
     "max_tokens": 8192,
     "max_attempts": 2,
     "prompt_sha256": "7eff1a132a14e05f881eb5f0ff2ed706ce1b9eec1a73a877527f6ec6f3275cc4",
-    "grader_version": "1.4.0",
+    "grader_version": "1.5.0",
     "dataset_version": "2851054d5d68e7152e9f769ac913298629d1f5434f32be2c892384cd75a914bd",
     "best_surface_heuristic": "portfolio"
   },

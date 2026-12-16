@@ -20,7 +20,7 @@ from hard_rag_evals import report as R  # noqa: E402
 from hard_rag_evals.cli import MODES  # noqa: E402
 from hard_rag_evals.failure_modes import ALL_CASES  # noqa: E402
 from hard_rag_evals.mcp_server import build_server  # noqa: E402
-from hard_rag_evals.runner import DEFAULT_SHUFFLE_SEED, permute_documents  # noqa: E402
+from hard_rag_evals.runner import DEFAULT_SHUFFLE_SEED, document_ids, permute_documents  # noqa: E402
 
 GOLD = json.loads((Path(__file__).parent / "gold_answers.json").read_text())
 GOLD.pop("_canary")
@@ -124,7 +124,7 @@ def test_get_case_returns_the_task():
     case = next(c for c in ALL_CASES if c.id == "stale-medium")
     doc = found.structured_content["case"]
     assert doc["id"] == PID["stale-medium"] and doc["query"] == case.query
-    assert {d["id"] for d in doc["documents"]} == case.corpus.ids
+    assert {d["id"] for d in doc["documents"]} == set(document_ids(case).values())
     # a descriptive id is not accepted: answering to it would confirm a guess at the mode
     assert descriptive.is_error and missing.is_error
     assert len(brutal.structured_content["cases"]) == 5
@@ -256,8 +256,9 @@ def test_get_case_presents_documents_shuffled_with_the_published_seed():
         doc = result.structured_content
         assert doc["shuffle_seed"] == DEFAULT_SHUFFLE_SEED
         ids = [d["id"] for d in doc["case"]["documents"]]
-        assert ids == [d.id for d in permute_documents(case, DEFAULT_SHUFFLE_SEED).corpus.documents]
-        first_is_required += ids[0] in case.must_cite
+        shown = document_ids(case)
+        assert ids == [shown[d.id] for d in permute_documents(case, DEFAULT_SHUFFLE_SEED).corpus.documents]
+        first_is_required += ids[0] in {shown[d] for d in case.must_cite}
     assert first_is_required == 22  # 33 in fixture order
 
 

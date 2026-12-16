@@ -97,7 +97,7 @@ def build_server(dev: bool = False) -> MCPServer:
         """One case as the agent under test sees it: the question, every
         document with its id, source and published date, and the retrieval
         budget. Does not include what the grader checks."""
-        case = present(find(case_id), DEFAULT_SHUFFLE_SEED)
+        case = present(find(case_id), DEFAULT_SHUFFLE_SEED, dev=dev)
         return R.case_document(case, dev=dev, shuffle_seed=DEFAULT_SHUFFLE_SEED)
 
     @server.tool()

@@ -284,7 +284,7 @@ def _cmd_list(args) -> tuple[int, str]:
 
 def _cmd_show(args) -> tuple[int, str]:
     seed = _seed(args)
-    case = present(R.resolve_case(args.case_id, S.every_case(), allow_descriptive=args.dev), seed)
+    case = present(R.resolve_case(args.case_id, S.every_case(), allow_descriptive=args.dev), seed, dev=args.dev)
     document = R.case_document(case, dev=args.dev, shuffle_seed=seed)
     if args.json:
         return EXIT_OK, json.dumps(document) + "\n"
