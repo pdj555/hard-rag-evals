@@ -192,7 +192,8 @@ def build() -> dict:
     for spec in CASES:
         case = next(c for c in S.every_case() if c.id == spec["case_id"])
         split = S.split_of(case.id)
-        shown = present(case, DEFAULT_SHUFFLE_SEED)
+        # The page holds the answer key, so it shows fixture ids throughout.
+        shown = present(case, DEFAULT_SHUFFLE_SEED, dev=True)
         gold_file = GOLD_FILES[split]
         gold = json.loads((ROOT / gold_file).read_text())[case.id]
         runs = []

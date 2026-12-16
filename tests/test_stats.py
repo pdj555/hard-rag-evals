@@ -132,7 +132,7 @@ def test_the_comparison_table_printed_by_grader_attacks():
         "budget-smuggler": (0, 1),
         "first-document": (6, 6),
         "overlap-document": (8, 3),
-        "greatest-id-document": (11, 7),
+        "greatest-id-document": (1, 4),
         "newest-document": (8, 6),
         "shortest-document": (6, 5),
         "fabricating-agent": (0, 9),

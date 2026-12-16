@@ -12,7 +12,7 @@ import pytest
 from hard_rag_evals import CANARY, GRADER_VERSION, cli
 from hard_rag_evals import report as R
 from hard_rag_evals.failure_modes import ALL_CASES
-from hard_rag_evals.runner import DEFAULT_SHUFFLE_SEED, GATES
+from hard_rag_evals.runner import DEFAULT_SHUFFLE_SEED, GATES, document_ids
 
 ROOT = Path(__file__).parent.parent
 SCHEMA = R.load_schema()
@@ -144,7 +144,8 @@ def test_show_gives_the_task_and_not_the_answer_key(capsys):
     assert code == 0 and doc["kind"] == "case"
     case = next(c for c in ALL_CASES if c.id == "stale-medium")
     assert doc["case"]["query"] == case.query
-    assert sorted(d["id"] for d in doc["case"]["documents"]) == sorted(case.corpus.ids)
+    assert sorted(d["id"] for d in doc["case"]["documents"]) == sorted(document_ids(case).values())
+    assert not {d["id"] for d in doc["case"]["documents"]} & case.corpus.ids  # fixture ids name the trap
     assert case.must_not_cite  # the case has a key worth hiding
     assert set(doc["case"]) == {"id", "difficulty", "query", "n_documents", "budget", "documents"}
 
@@ -158,7 +159,8 @@ def test_show_shuffles_documents_by_default_and_fixture_order_is_opt_in(capsys):
     _, other = run_json(capsys, "show", pid, "--shuffle-seed", "1")
     _, fixture = run_json(capsys, "show", pid, "--fixture-order")
     assert default["shuffle_seed"] == DEFAULT_SHUFFLE_SEED and fixture["shuffle_seed"] is None
-    assert ids(fixture) == [d.id for d in case.corpus.documents]
+    shown = document_ids(case)
+    assert ids(fixture) == [shown[d.id] for d in case.corpus.documents]
     assert ids(default) == ids(explicit) != ids(fixture)
     assert ids(other) not in (ids(default), ids(fixture))
     assert sorted(ids(default)) == sorted(ids(fixture))

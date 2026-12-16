@@ -44,7 +44,7 @@ hard-rag-evals --version                           # package, grader and dataset
 
 `run` and `show` shuffle each case's documents with seed 2026 and record the seed. `--shuffle-seed N` picks another. `--fixture-order` keeps the order in the fixture, which lists a required document first in 33 of 39 cases; use it only to reproduce that leak. Flags cannot be abbreviated.
 
-`list` and `show` print the public view: opaque ids, no failure mode, sorted by id. `--dev` adds the descriptive id and the mode, lets `show` take a descriptive id, and lets `list` filter with `--mode`. Do not give `--dev` output, or a `run` or `grade` report, to an agent whose score you want to trust.
+`list` and `show` print the public view: opaque case and document ids, no failure mode, sorted by id. `--dev` adds the descriptive id and the mode, keeps the fixture document ids, lets `show` take a descriptive id, and lets `list` filter with `--mode`. Do not give `--dev` output, or a `run` or `grade` report, to an agent whose score you want to trust.
 
 Answers file for `grade`: JSON Lines in UTF-8, one object per case. A file and stdin are decoded the same way, strictly. `case_id` is a public id or a descriptive id.
 
@@ -52,7 +52,7 @@ Answers file for `grade`: JSON Lines in UTF-8, one object per case. A file and s
 {"case_id": "c-03854abeb347", "text": "Start a return in the warranty portal.", "citations": ["doc-id"], "abstained": false}
 ```
 
-`case_id` and `text` are required. `citations`, `abstained` and `retrieved_ids` are optional, but every citation of a document in the case must also be listed in `retrieved_ids`, or the case fails. Any other key is an error, and so is a key given twice in one object. Every case must be answered unless `--allow-partial` is passed; a partial report says "N of 42 cases graded", lists the cases not graded, and exits 1 even when everything graded passed. The same holds for `run` with `--difficulty` or `--mode`. Exit 0 means the whole suite passed. `-` reads stdin.
+`case_id` and `text` are required. Document ids may be the ones `show` and `get_case` print or the fixture ids. `citations`, `abstained` and `retrieved_ids` are optional, but every citation of a document in the case must also be listed in `retrieved_ids`, or the case fails. Any other key is an error, and so is a key given twice in one object. Every case must be answered unless `--allow-partial` is passed; a partial report says "N of 42 cases graded", lists the cases not graded, and exits 1 even when everything graded passed. The same holds for `run` with `--difficulty` or `--mode`. Exit 0 means the whole suite passed. `-` reads stdin.
 
 Exit codes:
 
@@ -129,7 +129,7 @@ Its estimate at 3 trials is $8.82: $0.14 for Haiku 5.5, $2.89 for Sonnet 5.5, $5
 - `DATASET_VERSION` is computed at import from the cases as built: fixture content plus the ids, tiers, modes and budgets set in `failure_modes/*.py`. A change to any of them changes it, and `tests/test_provenance.py` fails until the docs are brought up to date and `EXPECTED_DATASET_VERSION` in `provenance.py` is set to the new value. Published cases are not edited to close a grader hole; fix the grader or the harness.
 - Never show an agent documents in fixture order by default. `run_suite`, `show` and `get_case` shuffle; keep it that way.
 - Every fixture carries the canary under `"canary"`; a fixture without it does not load.
-- The public view (`list`, `show`, `list_cases`, `get_case`, `report.public_case`) must never expose a case's failure mode, descriptive id, gates, gold ids or expected answer. The default MCP server must never return anything about a single case's grade. `tests/test_mcp.py` and `tests/test_cli.py` pin both.
+- The public view (`list`, `show`, `list_cases`, `get_case`, `report.public_case`) and every agent `run_suite` drives must never expose a case's failure mode, descriptive id, fixture document ids, gates, gold ids or expected answer. Agents see the ids of `runner.document_ids`; `tests/test_document_ids.py` pins that. The default MCP server must never return anything about a single case's grade. `tests/test_mcp.py` and `tests/test_cli.py` pin both.
 - The hard split has its own pin, `EXPECTED_HARD_DATASET_VERSION`, checked by `tests/test_hard_split.py`, which also fails if any of the 42 rules used while building the split, or the reference or fabricating agent, passes a hard case under 20 seeds, if any rule written after the freeze (`REVIEW_PROBES_3` in `gamers.py`) moves from its pinned score, if a gold answer fails, or if a gate on a case decides nothing. The split is frozen: a new rule that passes a case is added beside `REVIEW_PROBES_3` with its score pinned and reported in `README.md`, and the cases are not edited to stop it; that waits for a new dataset version. Never edit the core fixtures to make room for the hard split.
 - `tests/test_gamers.py`, `tests/test_gates.py`, `tests/test_stats.py` and `tests/test_order.py` pin exact counts. If a change moves one, update the pin and the number in `README.md` and `docs/` in the same commit, from what the code prints.
 - Removing or renaming a field of the `--json` output bumps `SCHEMA_VERSION` in `hard_rag_evals/report.py` and updates the schema file. Adding a field updates the schema only.
