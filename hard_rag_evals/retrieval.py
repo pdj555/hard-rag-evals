@@ -46,11 +46,11 @@ def score(query: str, doc: Document, idf: dict[str, float]) -> float:
 
 def retrieve(corpus: Corpus, query: str, budget: RetrievalBudget) -> list[Document]:
     """Top scoring documents, truncated to the budget. Ties broken by
-    document id for determinism."""
+    document text, so neither document order nor document ids move it."""
     idf = _idf(corpus)
     ranked = sorted(
         corpus.documents,
-        key=lambda d: (score(query, d, idf), d.id),
+        key=lambda d: (score(query, d, idf), d.text),
         reverse=True,
     )
     out: list[Document] = []

@@ -12,6 +12,7 @@ from hard_rag_evals.gamers import GAMERS, SURFACE, FirstDocument
 from hard_rag_evals.reference_agent import ReferenceAgent
 from hard_rag_evals.runner import (
     DEFAULT_SHUFFLE_SEED,
+    document_ids,
     first_document_is_required,
     grade,
     order_spread,
@@ -89,7 +90,7 @@ def test_run_suite_shuffles_by_default_and_records_the_seed():
     assert {r.shuffle_seed for r in fixture_results} == {None}
     assert {r.shuffle_seed for r in other_results} == {1}
     # what the agent is shown in fixture order is the fixture
-    assert fixture == {c.query: [d.id for d in c.corpus.documents] for c in ALL_CASES}
+    assert fixture == {c.query: [document_ids(c)[d.id] for d in c.corpus.documents] for c in ALL_CASES}
 
 
 def test_an_answer_graded_directly_records_that_no_order_was_presented():

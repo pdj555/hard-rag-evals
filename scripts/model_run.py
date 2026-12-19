@@ -1,7 +1,7 @@
 """Run Claude models through the suite, with a hard spending cap.
 
     python scripts/model_run.py --estimate                      # no calls: price the run
-    python scripts/model_run.py --max-usd 10 --out OUT_DIR      # needs ANTHROPIC_API_KEY
+    python scripts/model_run.py --max-usd 10 --out OUT_DIR      # needs credentials, see build_client
     python scripts/model_run.py --estimate --split hard         # the hard split instead of the core 42
 
 A real run spends money and is started by hand, normally through the
@@ -671,6 +671,34 @@ def run(models: list[str], trials: int, max_usd: float, out: Path, client,
     return summary
 
 
+def has_credentials(env) -> bool:
+    """True when the SDK will find a usable credential: an API key or auth token,
+    the federation trio, or a profile from `ant auth login`. A key or token
+    variable that is set but empty takes its slot ahead of the rest, so it counts
+    as no credential."""
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        if name in env:
+            return bool(env[name])
+    if env.get("ANTHROPIC_PROFILE"):
+        return True
+    if (
+        env.get("ANTHROPIC_FEDERATION_RULE_ID")
+        and env.get("ANTHROPIC_ORGANIZATION_ID")
+        and (env.get("ANTHROPIC_IDENTITY_TOKEN_FILE") or env.get("ANTHROPIC_IDENTITY_TOKEN"))
+    ):
+        return True
+    return any((config_dir(env) / "credentials").glob("*.json"))
+
+
+def config_dir(env) -> Path:
+    """Where `ant auth login` keeps its profiles."""
+    if env.get("ANTHROPIC_CONFIG_DIR"):
+        return Path(env["ANTHROPIC_CONFIG_DIR"])
+    if os.name == "nt" and env.get("APPDATA"):
+        return Path(env["APPDATA"]) / "Anthropic"
+    return Path(env.get("HOME") or Path.home()) / ".config" / "anthropic"
+
+
 def build_client():
     try:
         import anthropic
@@ -678,8 +706,16 @@ def build_client():
         raise UsageError(
             f"a real run needs the models extra: pip install -e '.[models]' ({exc})"
         ) from None
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise UsageError("ANTHROPIC_API_KEY is not set; a real run needs it")
+    if not has_credentials(os.environ):
+        raise UsageError(
+            "no credentials: a real run needs `ant auth login`, ANTHROPIC_API_KEY (or "
+            "ANTHROPIC_AUTH_TOKEN) set and not empty, or Workload Identity "
+            "Federation (ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID and "
+            "ANTHROPIC_IDENTITY_TOKEN_FILE or ANTHROPIC_IDENTITY_TOKEN)"
+        )
+    # No credential is passed in: the SDK takes the key or token, the profile,
+    # or else exchanges the identity token under the federation rule, and
+    # refreshes a profile or federation token on its own.
     return anthropic.Anthropic(
         max_retries=MA.SETTINGS["sdk_max_retries"], timeout=MA.SETTINGS["sdk_timeout_seconds"]
     )

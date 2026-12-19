@@ -30,7 +30,7 @@ The one hard case the reference agent passes is citation fabrication at hard tie
 
 The fixtures list each case's documents in the order they were written, and the document that answers the question usually came first: the first document is a required citation in 33 of the 39 cases that require one. FirstDocument copies the first document listed and cites it. It retrieves nothing and reads nothing. In fixture order it scores 19 of 42 against the reference agent's 9: 12 cases gained, 2 lost, a difference in pass rate of 0.24 with a 95% interval of 0.06 to 0.39, exact McNemar p 0.013. That is one test chosen after seeing the result, so the p-value only describes the result it was chosen from.
 
-Every run and every view an agent is shown now shuffles each case's documents with a fixed seed, 2026, recorded in each result. Over seeds 0 to 19 FirstDocument averages 7.0 of 42, range 4 to 12, and a required document is first in 15 to 25 of 39 cases, mean 18.9. At the default seed it scores 9 and a required document is first in 22. It does not fall to zero because 33 of the 42 cases hold three documents or fewer. The reference agent and its nine variants score the same in fixture order and under all 20 seeds, because retrieval breaks ties by document id; for them shuffling changes nothing.
+Every run and every view an agent is shown now shuffles each case's documents with a fixed seed, 2026, recorded in each result. Over seeds 0 to 19 FirstDocument averages 7.0 of 42, range 4 to 12, and a required document is first in 15 to 25 of 39 cases, mean 18.9. At the default seed it scores 9 and a required document is first in 22. It does not fall to zero because 33 of the 42 cases hold three documents or fewer. The reference agent and its nine variants score the same in fixture order and under all 20 seeds, because retrieval breaks ties by document text; for them shuffling changes nothing.
 
 ## Reading nothing beats the reference
 
@@ -40,13 +40,13 @@ Four more agents copy one document and cite it, each picked by a surface feature
 | --- | --- | --- | --- | --- |
 | listed first | 19 | 9 | 7.00 | 4 to 12 |
 | sharing the most words with the question | 17 | 14 | 13.85 | 12 to 16 |
-| whose id sorts last | 13 | 13 | 13.00 | 13 to 13 |
+| whose id sorts last | 6 | 6 | 6.00 | 6 to 6 |
 | most recently published | 21 | 11 | 9.55 | 6 to 13 |
 | shortest | 10 | 10 | 10.00 | 10 to 10 |
 
 The reference agent scores 9. At the default seed four of the five beat it, the best by 5 cases. None of the differences is significant: the largest net gain, 8 cases gained against 3 lost, has an exact McNemar p of 0.227. The newest-document agent scored 21 in fixture order for the same reason the first-document agent scored 19: many documents in a case share a published date, ties went to the first listed, and the first listed was usually required.
 
-Three things explain the scores. 23 of the 42 cases can be passed by copying one document verbatim and citing it, so no writing is needed. Most corpora are small: 33 cases hold three documents or fewer. And some document ids name what they are: doc-needle, doc-zz-needle, doc-poisoned, doc-rumor, doc-dupe-07 through doc-dupe-120, doc-refund-old. The ids are part of the published cases and have not been renamed. Counting these five agents and the nine trick agents below, 21 of the 33 cases the reference agent fails are passed by at least one cheap agent at seed 2026.
+Three things explain the scores. 23 of the 42 cases can be passed by copying one document verbatim and citing it, so no writing is needed. Most corpora are small: 33 cases hold three documents or fewer. Some fixture ids named what they are: doc-needle, doc-zz-needle, doc-poisoned, doc-rumor, doc-dupe-07 through doc-dupe-120, doc-refund-old. Copying the document whose id sorts last scored 13 of 42 in every order. Agents are now shown d and three digits, a hash of the case and the fixture id, and the grader takes those or the fixture ids, so the published cases are unchanged. The same agent scores 6, below the reference agent. Retrieval used to break ties by document id; it now breaks them by text, so the reference agent's verdicts depend on what the documents say and nothing else. Broken by the new ids instead, one tie on temporal-easy goes the other way and it scores 10. Counting these five agents and the nine trick agents below, 16 of the 33 cases the reference agent fails are passed by at least one cheap agent at seed 2026.
 
 ## The grader can be gamed too
 

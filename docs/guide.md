@@ -48,7 +48,7 @@ A case has two views. The public view is an opaque id (`c-` and 12 hex character
 
 Grading has two paths. `hard-rag-evals run` and `grade` are for the person running the eval: the report names every case and every failed gate. Over MCP the default server has no per-case grading. `grade_submission` takes answers for all 42 cases and returns one count: passed and total with an interval. A submission that leaves any case out is refused, and there is no per-tier split, because two submissions differing in one answer per tier would give four verdicts by subtraction instead of one. A server process grades one submission; the slot is claimed under a lock, so calls sent at the same time do not both get graded. `hard-rag-evals mcp --dev` adds `grade_answer`, which returns one case's gates and notes; called case by case, it gives away the answer key, so a score from a `--dev` server is not a valid result.
 
-The limits: document ids belong to the published cases and some name the trap; the tier is shown; an agent that can restart the server can still compare whole submissions, one verdict per pair of runs; and `get_case` returns every document, so the retrieval budget holds only for an agent that reports what it read; a citation outside the reported set fails, but a reported set chosen after reading everything does not.
+The limits: the fixture document ids, some of which name the trap, are in the published cases, though the public view shows d and three digits; the tier is shown; an agent that can restart the server can still compare whole submissions, one verdict per pair of runs; and `get_case` returns every document, so the retrieval budget holds only for an agent that reports what it read; a citation outside the reported set fails, but a reported set chosen after reading everything does not.
 
 ## Provenance
 
@@ -77,10 +77,10 @@ The intervals are wide because the suite is small: 0 of 5 brutal cases still all
 ## Run it
 
 ```bash
-pip install -e .
+pip install -e '.[dev,mcp,models,inspect]'
 python examples/demo.py             # reference and fabricating agents, by tier
 python examples/grader_attacks.py   # the gamers against the checks, and the order leak
-python -m pytest                    # 606 tests with the mcp and models extras
+python -m pytest
 ```
 
 ## Adding a case

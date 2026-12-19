@@ -20,9 +20,16 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -e '.[dev,mcp,models]'
+      - run: python -m pip install -e '.[dev,mcp,models,inspect]'
+      - run: python -m pip install -r scripts/export-tools.txt
       - run: python -m ruff check .
       - run: python -m pytest
+      - name: Verify the staged dataset exports
+        run: |
+          python scripts/export_dataset.py "$RUNNER_TEMP/dataset" --split core
+          python scripts/export_dataset.py "$RUNNER_TEMP/dataset" --split hard
+          python -m scripts.verify_export "$RUNNER_TEMP/dataset/cases.jsonl" --split core
+          python -m scripts.verify_export "$RUNNER_TEMP/dataset/hard/cases.jsonl" --split hard
 
   cli:
     # Installs the package the way a user would, not editable, from a clean

@@ -57,3 +57,13 @@ def test_evidence_names_only_documents_in_the_case():
         for run in c["runs"]:
             for ev in run["evidence"].values():
                 assert {x["id"] for x in ev["docs"]} <= ids
+
+
+def test_bare_vercel_domain_redirects_only_to_the_working_demo():
+    config = ROOT / "vercel.json"
+    assert config.is_file(), "the deployed root currently returns 404 without a route"
+    redirects = json.loads(config.read_text())["redirects"]
+    assert redirects == [
+        {"source": "/", "destination": "/site/index.html", "permanent": False}
+    ]
+    assert (ROOT / redirects[0]["destination"].lstrip("/")).is_file()

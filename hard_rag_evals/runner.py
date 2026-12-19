@@ -7,6 +7,7 @@ abstention matches the expected behavior, and contradictions are stated claim
 against claim.
 """
 
+import hashlib
 import random
 from dataclasses import replace
 
@@ -15,7 +16,7 @@ from . import splits as S
 from . import stats
 from .failure_modes import DATASET_VERSION
 from .provenance import CANARY, GRADER_VERSION
-from .types import Agent, Corpus, EvalCase, EvalResult
+from .types import Agent, Answer, Corpus, EvalCase, EvalResult
 
 DIFFICULTY_ORDER = ("easy", "medium", "hard", "brutal")
 
@@ -44,6 +45,7 @@ GATES = (
 
 
 def grade(case: EvalCase, answer) -> EvalResult:
+    answer = fixture_answer(case, answer)
     notes: list[str] = []
     gates: dict[str, bool] = {}
 
@@ -183,10 +185,55 @@ def permute_documents(case: EvalCase, seed: int) -> EvalCase:
     return replace(case, corpus=Corpus(documents=tuple(docs)))
 
 
-def present(case: EvalCase, shuffle_seed: int | None = DEFAULT_SHUFFLE_SEED) -> EvalCase:
+def document_ids(case: EvalCase) -> dict[str, str]:
+    """Each fixture document id, mapped to the id an agent is shown.
+
+    The core fixtures name their documents for the author, and the names give
+    traps away: doc-poisoned, doc-needle, doc-refund-old. An agent is shown d
+    and three digits instead, fixed by a hash of the case and the fixture id,
+    so the same answer grades the same under every seed. The hard split was
+    written with ids of that form and keeps its own."""
+    if S.split_of(case.id) == "hard":
+        return {d.id: d.id for d in case.corpus.documents}
+    shown: dict[str, str] = {}
+    for doc_id in sorted(case.corpus.ids):
+        attempt = 0
+        while True:
+            digest = hashlib.sha256(f"hard-rag-evals/doc/{case.id}/{doc_id}/{attempt}".encode()).digest()
+            alias = f"d{100 + int.from_bytes(digest[:8]) % 900}"
+            if alias not in shown.values():
+                break
+            attempt += 1
+        shown[doc_id] = alias
+    return shown
+
+
+def fixture_answer(case: EvalCase, answer: Answer) -> Answer:
+    """The answer with the ids an agent was shown put back to fixture ids.
+    A fixture id passes through, so an answer key written against the
+    fixtures grades as before; any other id is left for the gates to judge."""
+    back = {shown: doc_id for doc_id, shown in document_ids(case).items()}
+    return replace(
+        answer,
+        citations=[back.get(c, c) for c in answer.citations],
+        retrieved_ids=[back.get(r, r) for r in answer.retrieved_ids],
+    )
+
+
+def present(
+    case: EvalCase, shuffle_seed: int | None = DEFAULT_SHUFFLE_SEED, dev: bool = False
+) -> EvalCase:
     """The case as an agent is shown it: documents shuffled with the seed, or
-    left in fixture order when the seed is None."""
-    return case if shuffle_seed is None else permute_documents(case, shuffle_seed)
+    left in fixture order when the seed is None, and renamed to the ids of
+    document_ids. dev keeps the fixture ids, for views that hold the answer
+    key anyway. Grade answers against the case itself, not this view."""
+    if shuffle_seed is not None:
+        case = permute_documents(case, shuffle_seed)
+    if dev:
+        return case
+    ids = document_ids(case)
+    docs = tuple(replace(d, id=ids[d.id]) for d in case.corpus.documents)
+    return replace(case, corpus=Corpus(documents=docs))
 
 
 def run_suite(
@@ -205,8 +252,8 @@ def run_suite(
     """
     results = []
     for case in select_cases(difficulty, modes, split):
-        case = present(case, shuffle_seed)
-        result = grade(case, agent.answer(case.query, case.corpus, case.budget))
+        shown = present(case, shuffle_seed)
+        result = grade(case, agent.answer(shown.query, shown.corpus, shown.budget))
         result.shuffle_seed = shuffle_seed
         results.append(result)
     return results
@@ -244,7 +291,7 @@ def first_document_is_required(
 ) -> tuple[int, int]:
     """(cases whose first document is a required citation, cases that require
     one), in fixture order or under a seed. The size of the order leak."""
-    cases = [present(c, shuffle_seed) for c in S.cases(split) if c.must_cite]
+    cases = [present(c, shuffle_seed, dev=True) for c in S.cases(split) if c.must_cite]
     return sum(c.corpus.documents[0].id in c.must_cite for c in cases), len(cases)
 
 

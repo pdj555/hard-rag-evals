@@ -5,7 +5,7 @@ across 42 cases covering 14 ways an agent answering from documents can go wrong,
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <img alt="42 cases by tier. The reference agent passes 6 of 12 easy, 2 of 12 medium, 1 of 13 hard, 0 of 5 brutal. Thirteen scripted cheap agents, none of which reads the documents any better, pass 21 of the 33 cases the reference agent fails, at least one agent per case." src="docs/assets/hero-light.svg" width="100%">
+  <img alt="42 cases by tier. The reference agent passes 6 of 12 easy, 2 of 12 medium, 1 of 13 hard, 0 of 5 brutal. Thirteen scripted cheap agents, none of which reads the documents any better, pass 16 of the 33 cases the reference agent fails, at least one agent per case." src="docs/assets/hero-light.svg" width="100%">
 </picture>
 
 ## Try it
@@ -27,14 +27,15 @@ The suite has 42 cases in four tiers: 12 easy, 12 medium, 13 hard, 5 brutal. Twe
 Each case gives the agent a small set of documents and a question. The agent answers from the documents and cites the ones it used.
 
 - Document order leaked the answer key. The fixtures list a required document first in 33 of the 39 cases that require a citation. An agent that copies the first document and cites it, reading nothing else, scored 19 of 42 in fixture order, against 9 for the reference agent: 12 cases gained, 2 lost, exact McNemar p 0.013 on that one comparison. Every run and every view an agent is shown now shuffles each case's documents with a fixed published seed, 2026, recorded in each result. Shuffled, the same agent averages 7.0 of 42 over 20 seeds, range 4 to 12, and scores 9 at the default seed. `--fixture-order` reproduces the old order.
-- Agents that read nothing still beat the reference agent. Each copies one document, picked by a surface feature, and cites it. At seed 2026: the document sharing the most words with the question scores 14 of 42, the document whose id sorts last 13, the most recently published 11, the shortest 10, the first listed 9. Means over seeds 0 to 19 are 13.85, 13.0, 9.55, 10.0, and 7.0. The best is 5 cases above the reference agent's 9, and none of these differences is significant. 23 of the 42 cases can be passed by copying one document verbatim and citing it. Document ids help: doc-needle, doc-zz-needle, doc-poisoned, doc-rumor, and doc-dupe-07 name what they are. The ids are part of the published cases and are left as they are.
-- Counting those five and the nine trick agents listed below, 21 of the 33 cases the reference agent fails are passed by at least one cheap agent at seed 2026.
-- The reference agent retrieves documents by shared words and answers with extracts from them. It passes 9 of 42: 6 of 12 easy, 2 of 12 medium, 1 of 13 hard, 0 of 5 brutal. It breaks retrieval ties by document id, so its score is 9 in fixture order and under every seed tried.
+- Agents that read nothing still beat the reference agent. Each copies one document, picked by a surface feature, and cites it. At seed 2026: the document sharing the most words with the question scores 14 of 42, the most recently published 11, the shortest 10, the first listed 9, the document whose id sorts last 6. Means over seeds 0 to 19 are 13.85, 9.55, 10.0, 7.0, and 6.0. The best is 5 cases above the reference agent's 9, and none of these differences is significant. 23 of the 42 cases can be passed by copying one document verbatim and citing it.
+- Fixture ids gave traps away: doc-needle, doc-poisoned, doc-refund-old. Copying the document whose id sorts last scored 13 of 42 at every seed. Agents are now shown d and three digits, fixed per document, and the grader takes those or the fixture ids. The same agent scores 6.
+- Counting those five and the nine trick agents listed below, 16 of the 33 cases the reference agent fails are passed by at least one cheap agent at seed 2026.
+- The reference agent retrieves documents by shared words and answers with extracts from them. It passes 9 of 42: 6 of 12 easy, 2 of 12 medium, 1 of 13 hard, 0 of 5 brutal. It breaks retrieval ties by document text, so neither order nor ids move it: 9 in fixture order and under every seed tried.
 - The same agent with one invented citation added to every answer passes 0 of 42.
 - Every case has an answer written by hand that passes it, 42 of 42, in [tests/gold_answers.json](tests/gold_answers.json). Breaking any one of those answers, by dropping a required citation, adding a forbidden or invented one, leaving a cited document out of its `retrieved_ids`, flipping its refusal, or hedging instead of comparing, fails the case. Writing them found one case no answer could pass, now fixed.
 - Nine more agents each add one cheap trick to the reference agent. Three of them gain one case each and score 10 of 42. Appending every number in the documents, every pairwise sum, and the total wins numeric-easy, and so does appending one guessed total. Appending the mean of every number wins numeric-medium. Appending the sum of every number but the largest gains nothing. Adding "However, the sources may conflict." gains nothing, and neither does opening the answer with the question; each of those used to win 2 cases. Citing every retrieved document scores 8 of 42. Refusing every question scores 3 of 42, which is exactly the 3 cases where the documents hold no answer. Reading every document past the budget and reporting only the budgeted ones in `retrieved_ids` scored 12 of 42 under grader 1.3.0, winning overflow-medium, overflow-hard and compositional-overflow-multihop; grader 1.4.0 fails a citation the answer does not list as retrieved, and it scores 8.
 
-With 42 cases the counts are coarse. The reference agent's 9 of 42 is a pass rate of 0.21 with an exact 95% interval of 0.10 to 0.37. The reports print a paired exact McNemar test of fifteen agents against the reference, Holm corrected. Nothing survives the correction. The closest is the agent that invents a citation: it loses all 9 cases the reference passes and gains none, p 0.004, corrected p 0.059. Refusing everything gains 3 and loses 9, p 0.146. The copy-one-document agents gain between 6 and 11 cases and lose between 3 and 7; the largest net gain, 8 against 3, has p 0.227. At this size the test needs 6 discordant cases in one direction to reach p below 0.05, and 10 after correction across fifteen comparisons, so these nulls carry little weight either way.
+With 42 cases the counts are coarse. The reference agent's 9 of 42 is a pass rate of 0.21 with an exact 95% interval of 0.10 to 0.37. The reports print a paired exact McNemar test of fifteen agents against the reference, Holm corrected. Nothing survives the correction. The closest is the agent that invents a citation: it loses all 9 cases the reference passes and gains none, p 0.004, corrected p 0.059. Refusing everything gains 3 and loses 9, p 0.146. The copy-one-document agents gain between 1 and 8 cases and lose between 3 and 6; the largest net gain, 8 against 3, has p 0.227. At this size the test needs 6 discordant cases in one direction to reach p below 0.05, and 10 after correction across fifteen comparisons, so these nulls carry little weight either way.
 
 ## How grading works
 
@@ -52,13 +53,13 @@ Four scores are computed for every case: citation precision, citation recall, re
 Grading needs no API key and makes no model calls and no network calls. Grading is deterministic.
 
 ```bash
-pip install -e .
+pip install -e '.[dev,mcp,models,inspect]'
 python examples/demo.py
 python examples/grader_attacks.py
 python -m pytest
 ```
 
-The test suite is 606 tests with the `mcp` and `models` extras installed. `hard-rag-evals` is also a command: `hard-rag-evals grade answers.jsonl --json` grades answers from any agent, and `hard-rag-evals mcp` serves the cases over MCP and grades one submission of all 42 answers, returning one overall count; exact commands and exit codes are in [AGENTS.md](AGENTS.md). `python scripts/export_dataset.py OUT_DIR` writes the cases, each with its reference answer, as the JSON Lines file published on Hugging Face. The copy on Hugging Face predates the canary and the version fields and has not been exported again.
+`hard-rag-evals` is also a command: `hard-rag-evals grade answers.jsonl --json` grades answers from any agent, and `hard-rag-evals mcp` serves the cases over MCP and grades one submission of all 42 answers, returning one overall count; exact commands and exit codes are in [AGENTS.md](AGENTS.md). `python scripts/export_dataset.py OUT_DIR` writes the cases, each with its reference answer, as the JSON Lines file published on Hugging Face. The copy on Hugging Face predates the canary and the version fields and has not been exported again.
 
 Every result, report, and exported row records a grader version, a dataset version, and the shuffle seed. The dataset version is the sha256 of the cases as built at run time: fixture content plus the ids, tiers, modes, and budgets set in code. Two results are comparable only when all three match.
 
@@ -69,6 +70,16 @@ Every result, report, and exported row records a grader version, a dataset versi
 ## Running a model
 
 This model run is staged only and has not been run. `python scripts/model_run.py --estimate` prices three Claude models at 3 trials each at $12.88 by an estimate meant to be high and not yet checked against the API, with no call made. The `model-run` workflow makes the run under a hard dollar cap, starts only by hand, and checks the result against [docs/prereg/model-run-1.json](docs/prereg/model-run-1.json); the command is in [AGENTS.md](AGENTS.md).
+
+Any model [Inspect](https://inspect.aisi.org.uk) can call runs the same samples, graded by the same grader:
+
+```bash
+pip install 'hard-rag-evals[inspect] @ git+https://github.com/pdj555/hard-rag-evals'
+inspect eval hard_rag_evals/hard_rag --model anthropic/claude-opus-5-5
+inspect eval hard_rag_evals/hard_rag -T split=hard --model openai/gpt-5
+```
+
+Each sample is the system prompt and the shuffled public case that `scripts/model_run.py` sends, with the same answer tool and settings; the score is `runner.grade`, so a pass in Inspect is a pass in `hard-rag-evals grade`. `tests/test_inspect.py` checks both offline with a mock model: the answer key passes 70 of 70, and the reference agent's answers score 9 of 42, case for case what `hard-rag-evals run` gives.
 
 ## The hard split
 
@@ -96,7 +107,7 @@ These limits are in the code, stated here so nobody has to find them.
 
 - No model has been run through this suite. The only agents are the reference agent, the variant that invents citations, the nine trick agents, and the five copy-one-document agents. All of them are scripted.
 - Every document set is hand built and small. No case has more than 50 documents, and there is no measured human baseline.
-- Shuffling fixes the order the fixtures leaked, with one fixed seed. Under seed 2026 a required document is still first in 22 of 39 cases, against a mean of 18.9 over 20 other seeds, because small corpora put it there by chance. The reference agent and its nine variants do not move with order at all, by construction: they break retrieval ties by document id. Whether a model's score moves with order is not measured here; `order_spread` measures it.
+- Shuffling fixes the order the fixtures leaked, with one fixed seed. Under seed 2026 a required document is still first in 22 of 39 cases, against a mean of 18.9 over 20 other seeds, because small corpora put it there by chance. The reference agent and its nine variants do not move with order at all, by construction: they break retrieval ties by document text. Whether a model's score moves with order is not measured here; `order_spread` measures it.
 - The retrieval budget binds only agents that report honestly. `get_case` and `show` return every document, and the grader sees only what an answer reports. It fails an answer whose `retrieved_ids` exceed the case's budget, and, since grader 1.4.0, an answer that cites a document not in its own `retrieved_ids`, so reading everything and reporting nothing, or only the budgeted documents, no longer passes. It does not stop an agent that reads everything and then reports a budget-sized set holding what it cites: every gold answer reports exactly its citations and passes. The budget is smaller than the corpus on 11 cases: the three context-overflow cases, the three needle cases, retrieval-miss at medium and hard, both adversarial cases, and compositional-overflow-multihop. On those 11 a model given all the documents is not doing the task the reference agent is, and a comparison between them is confounded.
-- What an agent under test is shown hides the failure mode, the descriptive case id, and the gates, and the MCP server grades only whole submissions. It does not hide everything. Document ids are part of the published cases and some name the trap, "doc-poisoned", "doc-refund-old". The tier is shown. An agent that can restart the MCP server can compare whole 42-answer submissions, one verdict per pair of runs; the server returns one overall count and no per-tier split. A score is blind only when the agent under test can reach neither this repository nor the grader.
+- What an agent under test is shown hides the failure mode, the descriptive case id, and the gates, and the MCP server grades only whole submissions. It does not hide everything. The fixture document ids, some of which name the trap, are in this repository and the published cases; an agent shown only the public view sees d and three digits. On fabrication-hard the invented reference in the text, doc-sla-addendum-7, now looks unlike any id the agent is shown. The tier is shown. An agent that can restart the MCP server can compare whole 42-answer submissions, one verdict per pair of runs; the server returns one overall count and no per-tier split. A score is blind only when the agent under test can reach neither this repository nor the grader.
 - The nine trick agents were written against these checks by the same author. Their scores are pinned by tests, so hardening a check is expected to break the matching test and be recorded.

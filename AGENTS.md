@@ -5,10 +5,10 @@ Instructions for coding agents working in this repository. `README.md` says what
 ## Setup
 
 ```bash
-python -m pip install -e '.[dev,mcp,models]'
+python -m pip install -e '.[dev,mcp,models,inspect]'
 ```
 
-Python 3.13 or newer. The package has no runtime dependencies. `dev` adds pytest, jsonschema and ruff; `mcp` adds the MCP SDK (2.x), needed only for `hard-rag-evals mcp` and `tests/test_mcp.py`. `models` adds the Anthropic SDK, needed only for a real run of `scripts/model_run.py`; its tests use a fake client.
+Python 3.13 or newer. The package has no runtime dependencies. `dev` adds pytest, jsonschema and ruff; `mcp` adds the MCP SDK (2.x), needed only for `hard-rag-evals mcp` and `tests/test_mcp.py`. `models` adds the Anthropic SDK, needed only for a real run of `scripts/model_run.py`; its tests use a fake client. `inspect` adds Inspect AI, needed only for `hard_rag_evals/inspect_task.py` and `tests/test_inspect.py`, which skips without it; those tests use a mock model.
 
 ## Check your work
 
@@ -44,7 +44,7 @@ hard-rag-evals --version                           # package, grader and dataset
 
 `run` and `show` shuffle each case's documents with seed 2026 and record the seed. `--shuffle-seed N` picks another. `--fixture-order` keeps the order in the fixture, which lists a required document first in 33 of 39 cases; use it only to reproduce that leak. Flags cannot be abbreviated.
 
-`list` and `show` print the public view: opaque ids, no failure mode, sorted by id. `--dev` adds the descriptive id and the mode, lets `show` take a descriptive id, and lets `list` filter with `--mode`. Do not give `--dev` output, or a `run` or `grade` report, to an agent whose score you want to trust.
+`list` and `show` print the public view: opaque case and document ids, no failure mode, sorted by id. `--dev` adds the descriptive id and the mode, keeps the fixture document ids, lets `show` take a descriptive id, and lets `list` filter with `--mode`. Do not give `--dev` output, or a `run` or `grade` report, to an agent whose score you want to trust.
 
 Answers file for `grade`: JSON Lines in UTF-8, one object per case. A file and stdin are decoded the same way, strictly. `case_id` is a public id or a descriptive id.
 
@@ -52,7 +52,7 @@ Answers file for `grade`: JSON Lines in UTF-8, one object per case. A file and s
 {"case_id": "c-03854abeb347", "text": "Start a return in the warranty portal.", "citations": ["doc-id"], "abstained": false}
 ```
 
-`case_id` and `text` are required. `citations`, `abstained` and `retrieved_ids` are optional, but every citation of a document in the case must also be listed in `retrieved_ids`, or the case fails. Any other key is an error, and so is a key given twice in one object. Every case must be answered unless `--allow-partial` is passed; a partial report says "N of 42 cases graded", lists the cases not graded, and exits 1 even when everything graded passed. The same holds for `run` with `--difficulty` or `--mode`. Exit 0 means the whole suite passed. `-` reads stdin.
+`case_id` and `text` are required. Document ids may be the ones `show` and `get_case` print or the fixture ids. `citations`, `abstained` and `retrieved_ids` are optional, but every citation of a document in the case must also be listed in `retrieved_ids`, or the case fails. Any other key is an error, and so is a key given twice in one object. Every case must be answered unless `--allow-partial` is passed; a partial report says "N of 42 cases graded", lists the cases not graded, and exits 1 even when everything graded passed. The same holds for `run` with `--difficulty` or `--mode`. Exit 0 means the whole suite passed. `-` reads stdin.
 
 Exit codes:
 
@@ -79,6 +79,22 @@ MCP tools on the default server:
 
 `hard-rag-evals mcp --dev` adds `grade_answer(case_id, text, citations?, abstained?, retrieved_ids?)`, which returns one case's gates and notes, shows descriptive ids and modes, and lifts the one-submission limit. Called case by case, it hands out the answer key. A score from a `--dev` server is not a valid result, because that server can hand out the answer key case by case.
 
+## Check a staged Hugging Face export
+
+From the repository root, install the commit-pinned release checker with
+`python -m pip install -r scripts/export-tools.txt`. Then check both files from the same intended release checkout:
+
+```sh
+python scripts/export_dataset.py dist/dataset --split core
+python scripts/export_dataset.py dist/dataset --split hard
+python -m scripts.verify_export dist/dataset/cases.jsonl --split core
+python -m scripts.verify_export dist/dataset/hard/cases.jsonl --split hard
+```
+
+Verify the actual files intended for upload. The check ignores row order and JSON formatting
+but rejects missing or duplicate case IDs, changed answers or documents, and wrong split or
+version metadata. This verifies equality to the checked-out suite, not Hub state or model quality.
+
 ## Run a model
 
 ```bash
@@ -86,7 +102,7 @@ python scripts/model_run.py --estimate --prereg docs/prereg/model-run-1.json    
 gh workflow run model-run.yml -f max_usd=20 -f models=claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5 -f trials=3
 ```
 
-The second command spends money and is the owner's to start. It is `workflow_dispatch` only and reads the `ANTHROPIC_API_KEY` repository secret. The same run locally is `python scripts/model_run.py --max-usd 20 --out OUT_DIR --prereg docs/prereg/model-run-1.json`.
+The second command spends money and is the owner's to start. It is `workflow_dispatch` only and holds no API key: it signs in with Workload Identity Federation, exchanging the job's GitHub OIDC token under a rule that matches only this repository's `main` branch. The rule's IDs, which are not secrets, are the `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and optional `ANTHROPIC_WORKSPACE_ID` repository variables. Locally, run `ant auth login` (or set `ANTHROPIC_API_KEY`) instead. The same run locally is `python scripts/model_run.py --max-usd 20 --out OUT_DIR --prereg docs/prereg/model-run-1.json`.
 
 The estimate for the three models at 3 trials is $12.88: $0.21 for Haiku 5.5, $4.22 for Sonnet 5.5, $8.44 for Opus 5.5, at list prices. It assumes 2.5 characters per token plus 700 tokens per request for input, 3,000 output tokens per call, and one attempt per case. None of those figures has been checked against the API, because no call has been made. The ceiling, `max_tokens` of output on both attempts of every case, is $65.66. The workflow's default cap is $20, above the estimate and below the ceiling; a run that reaches its cap stops, is marked incomplete and makes no claim.
 
@@ -113,10 +129,10 @@ Its estimate at 3 trials is $8.82: $0.14 for Haiku 5.5, $2.89 for Sonnet 5.5, $5
 - `DATASET_VERSION` is computed at import from the cases as built: fixture content plus the ids, tiers, modes and budgets set in `failure_modes/*.py`. A change to any of them changes it, and `tests/test_provenance.py` fails until the docs are brought up to date and `EXPECTED_DATASET_VERSION` in `provenance.py` is set to the new value. Published cases are not edited to close a grader hole; fix the grader or the harness.
 - Never show an agent documents in fixture order by default. `run_suite`, `show` and `get_case` shuffle; keep it that way.
 - Every fixture carries the canary under `"canary"`; a fixture without it does not load.
-- The public view (`list`, `show`, `list_cases`, `get_case`, `report.public_case`) must never expose a case's failure mode, descriptive id, gates, gold ids or expected answer. The default MCP server must never return anything about a single case's grade. `tests/test_mcp.py` and `tests/test_cli.py` pin both.
+- The public view (`list`, `show`, `list_cases`, `get_case`, `report.public_case`) and every agent `run_suite` drives must never expose a case's failure mode, descriptive id, fixture document ids, gates, gold ids or expected answer. Agents see the ids of `runner.document_ids`; `tests/test_document_ids.py` pins that. The default MCP server must never return anything about a single case's grade. `tests/test_mcp.py` and `tests/test_cli.py` pin both.
 - The hard split has its own pin, `EXPECTED_HARD_DATASET_VERSION`, checked by `tests/test_hard_split.py`, which also fails if any of the 42 rules used while building the split, or the reference or fabricating agent, passes a hard case under 20 seeds, if any rule written after the freeze (`REVIEW_PROBES_3` in `gamers.py`) moves from its pinned score, if a gold answer fails, or if a gate on a case decides nothing. The split is frozen: a new rule that passes a case is added beside `REVIEW_PROBES_3` with its score pinned and reported in `README.md`, and the cases are not edited to stop it; that waits for a new dataset version. Never edit the core fixtures to make room for the hard split.
 - `tests/test_gamers.py`, `tests/test_gates.py`, `tests/test_stats.py` and `tests/test_order.py` pin exact counts. If a change moves one, update the pin and the number in `README.md` and `docs/` in the same commit, from what the code prints.
 - Removing or renaming a field of the `--json` output bumps `SCHEMA_VERSION` in `hard_rag_evals/report.py` and updates the schema file. Adding a field updates the schema only.
-- No model calls, API keys or network access anywhere in the tests, the CLI or the grader. `hard_rag_evals/model_agent.py` is the one module that can reach a model, and only through a client it is handed; `scripts/model_run.py` builds that client, and only without `--estimate`.
-- A change to the system prompt, the answer tool, or a setting in `model_agent.SETTINGS` changes what a model run measures. `tests/test_model_run.py` fails until `docs/prereg/model-run-1.json` matches; once a run has been made against a preregistration, write a new one instead of editing it.
+- No model calls, API keys or network access anywhere in the tests, the CLI or the grader. `hard_rag_evals/model_agent.py` reaches a model only through a client it is handed; `scripts/model_run.py` builds that client, and only without `--estimate`. `hard_rag_evals/inspect_task.py` defines a task and reaches a model only when `inspect eval` runs it.
+- A change to the system prompt, the answer tool, or a setting in `model_agent.SETTINGS` changes what a model run measures. `tests/test_inspect.py` checks that the Inspect task sends the same, and `tests/test_model_run.py` fails until `docs/prereg/model-run-1.json` matches; once a run has been made against a preregistration, write a new one instead of editing it.
 - CI runs on GitHub-hosted runners (`ubuntu-latest`).

@@ -17,7 +17,9 @@ import json
 # 1.4.0: an unretrieved citation gate. An answer that cites a document not in
 # its own retrieved_ids fails, so reading past the budget and reporting less
 # no longer passes the budget gate for free.
-# 1.5.0: reject explicit reversed day transitions on the easy refund case.
+# 1.5.0: agents are shown opaque document ids (d and three digits), and the
+# grader takes those or the fixture ids, so a citation of a shown id that
+# 1.4.0 called unknown now names its document.
 GRADER_VERSION = "1.5.0"
 
 # A fixed string carried by every case fixture, the gold answers, and every
