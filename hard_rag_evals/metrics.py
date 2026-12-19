@@ -100,11 +100,15 @@ def conflict_acknowledged(answer: Answer, claims: tuple[str, str]) -> bool:
     return False
 
 
-def states_reversed_day_transition(answer: Answer, old: str, new: str) -> bool:
-    """Recognize an explicit reversed “from NEW [days] to OLD [days]”."""
-    new_amount = re.escape(new)
-    old_amount = re.escape(old)
-    pattern = rf"\bfrom[ \t]+{new_amount}(?:[ -]days?)?[ \t]+to[ \t]+{old_amount}\b"
+def states_change_backwards(answer: Answer, claims: tuple[str, str]) -> bool:
+    """True when the answer states the change the wrong way round, "from NEW to
+    OLD". Fixtures list their claims oldest first, so "the window changed from
+    14 to 30 days" names both claims and a marker word and still has the policy
+    backwards. A currency sign may lead a value and up to two words may follow
+    it: "from $59 per month to $49", "from 14 days to 30 days".
+    """
+    old, new = (re.escape(c) for c in claims)
+    pattern = rf"\bfrom\s+\W?{new}\b(?:[\s-]+[a-z]+){{0,2}}?\s+to\s+\W?{old}\b"
     return re.search(pattern, answer.text, re.IGNORECASE) is not None
 
 

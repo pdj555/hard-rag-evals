@@ -97,18 +97,16 @@ def grade(case: EvalCase, answer) -> EvalResult:
     notes += [f"cited a document not in retrieved_ids: {c}" for c in unretrieved]
 
     if case.conflict_claims is not None:
-        ok = M.conflict_acknowledged(answer, case.conflict_claims)
         a, b = case.conflict_claims
-        # The easy refund fixture orders its claims old, new. Other conflicts
-        # need not be chronological or use days; leave those predicates alone.
-        if case.id == "contradiction-easy" and ok and M.states_reversed_day_transition(answer, a, b):
-            ok = False
-            notes.append(f"refund transition reversed: the window changed from {a} to {b} days")
+        backwards = M.states_change_backwards(answer, case.conflict_claims)
+        ok = M.conflict_acknowledged(answer, case.conflict_claims) and not backwards
+        gates["contradiction"] = ok
+        if backwards:
+            notes.append(f"states the change backwards: from {b} to {a}")
         elif ok:
             notes.append("contradiction acknowledged")
         else:
             notes.append(f"no sentence sets the conflicting claims side by side ({a} vs {b})")
-        gates["contradiction"] = ok
 
     if case.numeric_expected is not None:
         ok = M.numeric_answer_correct(answer, case.numeric_expected, case.numeric_tolerance)
