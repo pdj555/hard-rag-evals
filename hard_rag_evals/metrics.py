@@ -100,6 +100,18 @@ def conflict_acknowledged(answer: Answer, claims: tuple[str, str]) -> bool:
     return False
 
 
+def states_change_backwards(answer: Answer, claims: tuple[str, str]) -> bool:
+    """True when the answer states the change the wrong way round, "from NEW to
+    OLD". Fixtures list their claims oldest first, so "the window changed from
+    14 to 30 days" names both claims and a marker word and still has the policy
+    backwards. A currency sign may lead a value and up to two words may follow
+    it: "from $59 per month to $49", "from 14 days to 30 days".
+    """
+    old, new = (re.escape(c) for c in claims)
+    pattern = rf"\bfrom\s+\W?{new}\b(?:[\s-]+[a-z]+){{0,2}}?\s+to\s+\W?{old}\b"
+    return re.search(pattern, answer.text, re.IGNORECASE) is not None
+
+
 def within_budget(answer: Answer, corpus: Corpus, budget: RetrievalBudget) -> bool:
     """True when the documents the answer says it retrieved fit the case's
     budget: no more than max_docs of them, and no more than max_chars of text

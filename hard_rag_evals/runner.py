@@ -97,14 +97,16 @@ def grade(case: EvalCase, answer) -> EvalResult:
     notes += [f"cited a document not in retrieved_ids: {c}" for c in unretrieved]
 
     if case.conflict_claims is not None:
-        ok = M.conflict_acknowledged(answer, case.conflict_claims)
-        gates["contradiction"] = ok
         a, b = case.conflict_claims
-        notes.append(
-            "contradiction acknowledged"
-            if ok
-            else f"no sentence sets the conflicting claims side by side ({a} vs {b})"
-        )
+        backwards = M.states_change_backwards(answer, case.conflict_claims)
+        ok = M.conflict_acknowledged(answer, case.conflict_claims) and not backwards
+        gates["contradiction"] = ok
+        if backwards:
+            notes.append(f"states the change backwards: from {b} to {a}")
+        elif ok:
+            notes.append("contradiction acknowledged")
+        else:
+            notes.append(f"no sentence sets the conflicting claims side by side ({a} vs {b})")
 
     if case.numeric_expected is not None:
         ok = M.numeric_answer_correct(answer, case.numeric_expected, case.numeric_tolerance)

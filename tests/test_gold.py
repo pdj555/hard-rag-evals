@@ -7,6 +7,7 @@ forbidden or invented one, leaving a cited document out of retrieved_ids, or
 flipping its abstention has a gate that decides nothing.
 """
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -80,3 +81,51 @@ def test_compositional_temporal_stale_is_solvable():
     case = CASES["compositional-temporal-stale"]
     assert "doc-ret-2023" in case.must_not_cite
     assert grade(case, _gold(case.id)).passed
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("The refund window changed from 30 to 14 days.", True),
+        ("The refund window is 14 days. It used to be 30 days.", False),
+        ("The refund window changed from 14 to 30 days.", False),
+        ("The older refund policy gave 30 days, whereas the newer policy gives 14 days.", True),
+    ],
+)
+def test_refund_conflict_distinguishes_policy_direction(text, expected):
+    # Hold citations, reported retrieval and abstention fixed across all answers.
+    case = CASES["contradiction-easy"]
+    result = grade(case, replace(_gold(case.id), text=text))
+    assert result.gates["contradiction"] == expected
+    assert result.passed == expected
+
+
+@pytest.mark.parametrize(
+    ("case_id", "text"),
+    [
+        ("contradiction-medium", "The refund window went from 14 days to 30 days."),
+        ("contradiction-hard", "The Pro plan changed from $59 per month to $49."),
+        ("compositional-temporal-stale", "Retention changed from 90 to 30 days."),
+        ("compositional-stale-contradiction", "Seats changed from unlimited to 25."),
+    ],
+)
+def test_a_change_stated_backwards_fails_the_contradiction_gate(case_id, text):
+    case = CASES[case_id]
+    gold = _gold(case_id)
+    assert grade(case, gold).gates["contradiction"]
+    assert not grade(case, replace(gold, text=f"{gold.text} {text}")).gates["contradiction"]
+
+
+def test_conflict_claims_are_listed_oldest_first():
+    # The backwards check reads (a, b) as old then new. In every fixture the
+    # oldest document naming a predates the oldest document naming b.
+    def first_seen(case, claim):
+        return min(
+            d.published for d in case.corpus.documents if claim in re.findall(r"[a-z0-9]+", d.text.lower())
+        )
+
+    conflicts = [c for c in CASES.values() if c.conflict_claims]
+    assert len(conflicts) == 5
+    for case in conflicts:
+        old, new = case.conflict_claims
+        assert first_seen(case, old) < first_seen(case, new), case.id
