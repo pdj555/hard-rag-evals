@@ -99,6 +99,20 @@ def test_compositional_temporal_stale_is_solvable():
         ),
         ("The refund window changed from 30 to 14 days; it did not go from 14 to 30.", True),
         ("Some summaries say it went from 14 to 30 days, but the policy changed from 30 to 14 days.", True),
+        # Correcting a source: the right direction is stated too.
+        (
+            "The refund window changed from 30 to 14 days. An older summary states that the window"
+            " went from 14 to 30 days, which is wrong.",
+            True,
+        ),
+        (
+            "It is not true, as some claim, that the window went from 14 to 30 days; it changed from"
+            " 30 to 14.",
+            True,
+        ),
+        ("The refund window changed from 30 to 14 days. The idea that it went from 14 to 30 days is wrong.", True),
+        ("The refund window changed from 30 to 14 days, the opposite of going from 14 to 30.", True),
+        ("The refund window changed in June 2025, from 14 days to 30 days.", False),
     ],
 )
 def test_refund_conflict_distinguishes_policy_direction(text, expected):
@@ -118,6 +132,8 @@ def test_refund_conflict_distinguishes_policy_direction(text, expected):
         ("compositional-stale-contradiction", "Seats changed from unlimited to 25."),
         ("contradiction-hard", "The Pro plan was lowered to $49 from $59."),
         ("contradiction-medium", "The refund window moved to 30 days from 14 days."),
+        ("contradiction-hard", "The Pro plan changed from $59.00 to $49.00."),
+        ("compositional-temporal-stale", "Retention was shortened from 90 to 30 days."),
     ],
 )
 def test_a_change_stated_backwards_fails_the_contradiction_gate(case_id, text):
