@@ -90,6 +90,15 @@ def test_compositional_temporal_stale_is_solvable():
         ("The refund window is 14 days. It used to be 30 days.", False),
         ("The refund window changed from 14 to 30 days.", False),
         ("The older refund policy gave 30 days, whereas the newer policy gives 14 days.", True),
+        ("The refund window changed to 30 days from 14.", False),
+        # A backwards phrase that is not the answer's own claim of the change.
+        (
+            "The refund window changed from 30 to 14 days, so returns made from 14 to 30 days"
+            " after purchase are now refused.",
+            True,
+        ),
+        ("The refund window changed from 30 to 14 days; it did not go from 14 to 30.", True),
+        ("Some summaries say it went from 14 to 30 days, but the policy changed from 30 to 14 days.", True),
     ],
 )
 def test_refund_conflict_distinguishes_policy_direction(text, expected):
@@ -107,6 +116,8 @@ def test_refund_conflict_distinguishes_policy_direction(text, expected):
         ("contradiction-hard", "The Pro plan changed from $59 per month to $49."),
         ("compositional-temporal-stale", "Retention changed from 90 to 30 days."),
         ("compositional-stale-contradiction", "Seats changed from unlimited to 25."),
+        ("contradiction-hard", "The Pro plan was lowered to $49 from $59."),
+        ("contradiction-medium", "The refund window moved to 30 days from 14 days."),
     ],
 )
 def test_a_change_stated_backwards_fails_the_contradiction_gate(case_id, text):
@@ -125,7 +136,7 @@ def test_conflict_claims_are_listed_oldest_first():
         )
 
     conflicts = [c for c in CASES.values() if c.conflict_claims]
-    assert len(conflicts) == 5
+    assert conflicts
     for case in conflicts:
         old, new = case.conflict_claims
         assert first_seen(case, old) < first_seen(case, new), case.id

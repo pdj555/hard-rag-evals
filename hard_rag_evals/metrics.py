@@ -100,16 +100,55 @@ def conflict_acknowledged(answer: Answer, claims: tuple[str, str]) -> bool:
     return False
 
 
+_CHANGE_VERB = (
+    r"\b(?:chang(?:e|es|ed|ing)|mov(?:e|es|ed|ing)|shift(?:s|ed|ing)?"
+    r"|increas(?:e|es|ed|ing)|decreas(?:e|es|ed|ing)|rais(?:e|es|ed|ing)"
+    r"|lower(?:s|ed|ing)?|reduc(?:e|es|ed|ing)|extend(?:s|ed|ing)?"
+    r"|shorten(?:s|ed|ing)?|switch(?:es|ed|ing)?|updat(?:e|es|ed|ing)"
+    r"|jump(?:s|ed|ing)?|drop(?:s|ped|ping)?|cut(?:s|ting)?"
+    r"|go|goes|going|gone|went|rise|rises|rising|risen|rose"
+    r"|fall|falls|falling|fallen|fell|grow|grows|growing|grown|grew)\b"
+)
+# A clause ends at ; : ( ) a dash, ", " or "but". "1,000" stays whole.
+_CLAUSE = re.compile(r"[;:()\u2013\u2014]|,\s|\s-\s|\bbut\b", re.IGNORECASE)
+_NEGATED = re.compile(r"\b(?:not|never|neither|nor)\b|n[\u2019']t\b", re.IGNORECASE)
+_ATTRIBUTED = re.compile(
+    r"\b(?:say|says|said|saying|claim|claims|claimed|claiming|report|reports|reported"
+    r"|suggest|suggests|suggested|according|allege|alleges|alleged"
+    r"|wrongly|incorrectly|mistakenly|erroneously)\b",
+    re.IGNORECASE,
+)
+
+
 def states_change_backwards(answer: Answer, claims: tuple[str, str]) -> bool:
-    """True when the answer states the change the wrong way round, "from NEW to
-    OLD". Fixtures list their claims oldest first, so "the window changed from
-    14 to 30 days" names both claims and a marker word and still has the policy
-    backwards. A currency sign may lead a value and up to two words may follow
-    it: "from $59 per month to $49", "from 14 days to 30 days".
+    """True when the answer states the change the wrong way round. Fixtures
+    list their claims oldest first, so "the window changed from 14 to 30 days"
+    names both claims and a marker word and still has the policy backwards.
+
+    The answer's own claim is read one clause at a time. A clause is backwards
+    when a change verb leads, within four words, "from NEW to OLD" or "to OLD
+    from NEW". A currency sign may lead a value and up to two words may follow
+    it: "lowered to $49 from $59", "went from 14 days to 30 days". A clause
+    that is negated or reported, "it did not go from 14 to 30", "some
+    summaries say it went from 14 to 30", is not the answer's own claim. A
+    clause with no change verb, "returns made from 14 to 30 days after
+    purchase", states no change.
     """
     old, new = (re.escape(c) for c in claims)
-    pattern = rf"\bfrom\s+\W?{new}\b(?:[\s-]+[a-z]+){{0,2}}?\s+to\s+\W?{old}\b"
-    return re.search(pattern, answer.text, re.IGNORECASE) is not None
+    value = r"\W?{}\b(?:[\s-]+[a-z]+){{0,2}}?\s+"
+    lead = _CHANGE_VERB + r"(?:\s+\S+){0,4}?\s+"
+    forward = lead + r"from\s+" + value.format(new) + r"to\s+\W?" + old + r"\b"
+    mirror = lead + r"to\s+" + value.format(old) + r"from\s+\W?" + new + r"\b"
+    backwards = re.compile(f"{forward}|{mirror}", re.IGNORECASE)
+    for sentence in sentences(answer.text):
+        for clause in _CLAUSE.split(sentence):
+            if (
+                backwards.search(clause)
+                and not _NEGATED.search(clause)
+                and not _ATTRIBUTED.search(clause)
+            ):
+                return True
+    return False
 
 
 def within_budget(answer: Answer, corpus: Corpus, budget: RetrievalBudget) -> bool:

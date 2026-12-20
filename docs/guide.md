@@ -10,7 +10,7 @@ A fixture holds:
 
 - A query and a corpus of short documents, each with an id, a source, and a published date.
 - A retrieval budget: how many documents, and how many characters, the agent may pull.
-- The gates for the case: required citations (`must_cite`), forbidden citations (`must_not_cite`), the two conflicting claims (`conflict_claims`), an expected number with a tolerance, an order pair, forbidden phrases, and an abstain flag for unanswerable cases.
+- The gates for the case: required citations (`must_cite`), forbidden citations (`must_not_cite`), the two conflicting claims, oldest first (`conflict_claims`), an expected number with a tolerance, an order pair, forbidden phrases, and an abstain flag for unanswerable cases.
 - An "expected" answer in prose, and the gold document ids. The grader never reads the prose; the gold ids feed only the retrieval recall score.
 
 ## How grading runs
@@ -21,7 +21,7 @@ A fixture holds:
 1. Abstention matches the case: the agent refuses exactly when the case is unanswerable.
 2. Every `must_cite` id is cited, and no `must_not_cite` id is cited.
 3. Every citation names a document in the corpus. One invented id fails the case. Every citation of a document in the corpus is also listed in the answer's own `retrieved_ids` (the unretrieved citation gate, grader 1.4.0); an invented id fails only the gate above. An answer that reads past the budget and cites what it found there must list it, and then fails the budget gate. An answer that reads everything and lists a budget-sized set that holds its citations passes both: the grader cannot see what was read.
-4. When the case sets conflicting claims, one sentence of the answer names both, each as a whole token, and contains at least one of 12 marker substrings: conflict, contradict, however, disagree, changed, updated, differs, whereas, although, supersede, replaced, inconsistent. A hedge with no claims in it fails, and so does a marker copied from one document next to only one claim. Which documents must be cited is set by `must_cite`, as everywhere else.
+4. When the case sets conflicting claims, one sentence of the answer names both, each as a whole token, and contains at least one of 12 marker substrings: conflict, contradict, however, disagree, changed, updated, differs, whereas, although, supersede, replaced, inconsistent. A hedge with no claims in it fails, and so does a marker copied from one document next to only one claim. The gate also fails an answer that states the change backwards (grader 1.6.0): a clause where a change verb such as changed, went, raised or lowered leads "from NEW to OLD" or "to OLD from NEW", read against the claims' oldest-first order. A clause that is negated (not, never, n't) or reported (says, claims, according) is not read as the answer's own claim. Which documents must be cited is set by `must_cite`, as everywhere else.
 5. When the case sets an expected number, at least one number in the answer lands within tolerance. Numbers are extracted with K, M, and B scaling, so "$4,200K" reads as 4,200,000.
 6. When the case sets an order pair, each event is named whole in one sentence, all of its terms together, and the first event is named before the second. When it sets forbidden phrases, none appears.
 
