@@ -99,7 +99,10 @@ def grade(case: EvalCase, answer) -> EvalResult:
     if case.conflict_claims is not None:
         a, b = case.conflict_claims
         backwards = M.states_change_backwards(answer, case.conflict_claims)
-        ok = M.conflict_acknowledged(answer, case.conflict_claims) and not backwards
+        acknowledged = M.conflict_acknowledged(answer, case.conflict_claims) or M.states_change(
+            answer, case.conflict_claims
+        )
+        ok = acknowledged and not backwards
         gates["contradiction"] = ok
         if backwards:
             notes.append(f"states the change backwards: from {b} to {a}")

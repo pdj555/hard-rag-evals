@@ -24,7 +24,14 @@ import json
 # backwards, "from NEW to OLD" or "to OLD from NEW", in a clause the answer
 # states as its own, and never the right way: conflict claims are listed
 # oldest first.
-GRADER_VERSION = "1.6.0"
+# 1.7.0: a change stated the right way, "rose from $49 to $59", "cut to 14
+# days from 30", acknowledges the conflict without a marker word, unless its
+# sentence is a question or has a hedge word, or its clause is negated or
+# calls the change wrong. Both checks also read an arrow
+# right after a change verb or marker and "/month" and "US$" values, and skip
+# ages ("14 to 30 days old"). The acknowledgment check reaches five words
+# before "from".
+GRADER_VERSION = "1.7.0"
 
 # A fixed string carried by every case fixture, the gold answers, and every
 # row of the exported dataset. If a model can complete this string, the suite
