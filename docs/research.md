@@ -76,7 +76,7 @@ The forbidden phrase gate is the one gate with no gaming agent aimed at it.
 
 - No model has been run through the suite. The repo has no model, API, or network code and zero runtime dependencies. Every score is a score of one scripted baseline and its variants.
 - The corpora are hand built by the suite's author, 1 to 50 short documents per case, with the gates written into the same fixtures. The gold answers are by the same author. No human baseline has been measured.
-- The contradiction check reads tokens, not meaning. "Changed from 14 to 30 days" names both claims and a marker and passes, though it gets the direction backwards. A genuine comparison that uses none of the 12 marker words fails.
+- The contradiction check reads tokens, not meaning. Since grader 1.6.0 it fails a change stated backwards in one clause, "changed from 14 to 30 days" or "changed to 30 days from 14". Any other backwards wording, "it was 14 days and is now 30", still passes, and so does a backwards change put in a source's mouth, "the summaries say it went from 14 to 30", or stated next to the right one. A genuine comparison that uses none of the 12 marker words fails.
 - The numeric tolerance is wide: 500,000 on an expected 10,000,000 is a 5 percent band, and nothing asks the answer to commit to one figure. The check cannot tell a guessed operation from a computed one, which is how one appended sum wins numeric-easy and one appended mean wins numeric-medium.
 - The four scores (citation precision and recall, retrieval recall, faithfulness) never decide a pass, and faithfulness counts a citation as supported when it shares one content word with the answer. Each fixture also carries an "expected" answer in prose that the grader loads and never reads.
 

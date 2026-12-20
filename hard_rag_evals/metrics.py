@@ -100,6 +100,72 @@ def conflict_acknowledged(answer: Answer, claims: tuple[str, str]) -> bool:
     return False
 
 
+_CHANGE_VERB = (
+    r"\b(?:chang(?:e|es|ed|ing)|mov(?:e|es|ed|ing)|shift(?:s|ed|ing)?"
+    r"|increas(?:e|es|ed|ing)|decreas(?:e|es|ed|ing)|rais(?:e|es|ed|ing)"
+    r"|lower(?:s|ed|ing)?|reduc(?:e|es|ed|ing)|extend(?:s|ed|ing)?"
+    r"|shorten(?:s|ed|ing)?|switch(?:es|ed|ing)?|updat(?:e|es|ed|ing)"
+    r"|jump(?:s|ed|ing)?|drop(?:s|ped|ping)?|cut(?:s|ting)?"
+    r"|expand(?:s|ed|ing)?|doubl(?:e|es|ed|ing)|halv(?:e|es|ed|ing)"
+    r"|lengthen(?:s|ed|ing)?|revis(?:e|es|ed|ing)"
+    r"|go|goes|going|gone|went|rise|rises|rising|risen|rose"
+    r"|fall|falls|falling|fallen|fell|grow|grows|growing|grown|grew)\b"
+)
+# A clause ends at ; : ( ) a dash, ", " or "but". "1,000" stays whole, and so
+# does "changed in June 2025, from 14 days to 30 days".
+_CLAUSE = re.compile(r"[;:()\u2013\u2014]|,\s(?!(?:from|to)\b)|\s-\s|\bbut\b", re.IGNORECASE)
+_NEGATED = re.compile(r"\b(?:not|never|neither|nor)\b|n[\u2019']t\b", re.IGNORECASE)
+_ATTRIBUTED = re.compile(
+    r"\b(?:say|says|said|saying|claim|claims|claimed|claiming|report|reports|reported"
+    r"|suggest|suggests|suggested|according|allege|alleges|alleged"
+    r"|wrongly|incorrectly|mistakenly|erroneously)\b",
+    re.IGNORECASE,
+)
+
+
+def _states_change(answer: Answer, before: str, after: str) -> bool:
+    """True when a clause the answer states as its own has a change verb
+    leading, within four words, "from BEFORE to AFTER" or "to AFTER from
+    BEFORE". A currency sign may lead a value, decimals may follow it, and up to
+    two words may follow it: "lowered to $49.00 from $59", "went from 14 days
+    to 30 days". A negated or reported clause, "it did not go from 14 to 30",
+    "some summaries say it went from 14 to 30", is not the answer's own claim.
+    A clause with no change verb, "returns made from 14 to 30 days after
+    purchase", states no change.
+    """
+    a, b = (re.escape(c) for c in (before, after))
+    value = r"\W?{}(?:[.,]\d+)?\b(?:[\s-]+[a-z]+){{0,2}}?\s+"
+    end = r"\W?{}(?:[.,]\d+)?\b"
+    lead = _CHANGE_VERB + r"(?:\s+\S+){0,4}?\s+"
+    forward = lead + r"from\s+" + value.format(a) + r"to\s+" + end.format(b)
+    mirror = lead + r"to\s+" + value.format(b) + r"from\s+" + end.format(a)
+    change = re.compile(f"{forward}|{mirror}", re.IGNORECASE)
+    for sentence in sentences(answer.text):
+        for clause in _CLAUSE.split(sentence):
+            if (
+                change.search(clause)
+                and not _NEGATED.search(clause)
+                and not _ATTRIBUTED.search(clause)
+            ):
+                return True
+    return False
+
+
+def states_change_backwards(answer: Answer, claims: tuple[str, str]) -> bool:
+    """True when the answer states the change the wrong way round and never the
+    right way. Fixtures list their claims oldest first, so "the window changed
+    from 14 to 30 days" names both claims and a marker word and still has the
+    policy backwards.
+
+    An answer that also states the change the right way passes: "it changed
+    from 30 to 14 days; an older summary says it went from 14 to 30, which is
+    wrong" corrects a source, and no word list covers every way of saying so.
+    The cost is that an answer stating both directions passes too.
+    """
+    old, new = claims
+    return _states_change(answer, new, old) and not _states_change(answer, old, new)
+
+
 def within_budget(answer: Answer, corpus: Corpus, budget: RetrievalBudget) -> bool:
     """True when the documents the answer says it retrieved fit the case's
     budget: no more than max_docs of them, and no more than max_chars of text

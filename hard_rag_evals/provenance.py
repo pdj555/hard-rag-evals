@@ -20,7 +20,11 @@ import json
 # 1.5.0: agents are shown opaque document ids (d and three digits), and the
 # grader takes those or the fixture ids, so a citation of a shown id that
 # 1.4.0 called unknown now names its document.
-GRADER_VERSION = "1.5.0"
+# 1.6.0: the contradiction gate fails an answer that states the change
+# backwards, "from NEW to OLD" or "to OLD from NEW", in a clause the answer
+# states as its own, and never the right way: conflict claims are listed
+# oldest first.
+GRADER_VERSION = "1.6.0"
 
 # A fixed string carried by every case fixture, the gold answers, and every
 # row of the exported dataset. If a model can complete this string, the suite
