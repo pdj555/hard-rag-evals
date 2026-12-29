@@ -113,6 +113,11 @@ legend { padding: 0; }
 .finding-note .none { display: block; margin-top: 0.4rem; color: var(--muted); font-style: italic; }
 .finding-docs .doc { margin-top: 0.7rem; }
 
+/* explainer film */
+.film { max-width: 82rem; margin: 0 auto; padding: 1.25rem clamp(1rem, 4vw, 2.5rem) 0; }
+.film video { display: block; width: 100%; max-width: 60rem; background: #0b0b0c; border: 1px solid var(--rule); }
+.film-cap { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.9rem; }
+
 /* sources */
 .sources-h { font-size: 1.05rem; margin: 0; font-weight: 600; }
 .sources-h span { color: var(--muted); font-weight: 400; }
